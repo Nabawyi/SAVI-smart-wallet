@@ -15,4 +15,9 @@ test-results/
 *service-account*.json
 *firebase-adminsdk*.json
 *pin-export*
+*.pem
+*.key
+*.p12
+*.pfx
+.firebase/
 

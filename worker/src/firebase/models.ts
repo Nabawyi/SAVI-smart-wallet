@@ -1,0 +1,53 @@
+export type FirestoreTimestamp = string;
+
+export interface UserDocument {
+  uid: string;
+  accountEmail: string;
+  fullName: string;
+  professionalTitle: string;
+  bio: string;
+  phone: string;
+  whatsapp: string;
+  publicEmail: string;
+  socialLinks: { label: string; url: string }[];
+  recoveryName: string;
+  recoveryPhone: string;
+  recoveryWhatsapp: string;
+  rewardEnabled: boolean;
+  rewardMessage: string;
+  preferredLanguage: 'en' | 'ar';
+  createdAt: FirestoreTimestamp;
+  updatedAt: FirestoreTimestamp;
+}
+
+export interface WalletDocument {
+  publicId: string;
+  ownerUid: string | null;
+  lifecycleStatus: 'unactivated' | 'activated';
+  isEnabled: boolean;
+  mode: 'personal' | 'lost';
+  batchId: string | null;
+  createdAt: FirestoreTimestamp;
+  activatedAt: FirestoreTimestamp | null;
+  updatedAt: FirestoreTimestamp;
+}
+
+export interface ActivationSecretDocument {
+  pinVerifier: string;
+  consumed: boolean;
+  generatedAt: FirestoreTimestamp;
+  consumedAt: FirestoreTimestamp | null;
+  failedAttempts: number;
+  lockedUntil: FirestoreTimestamp | null;
+}
+
+export interface AdminDocument {
+  uid: string;
+  createdAt: FirestoreTimestamp;
+}
+
+export interface RateLimitDocument {
+  count: number;
+  windowStartedAt: FirestoreTimestamp;
+  lockedUntil?: FirestoreTimestamp | null;
+}

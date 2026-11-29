@@ -11,13 +11,19 @@
     "typecheck": "tsc --noEmit",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "test": "playwright test"
+    "test": "playwright test",
+    "test:emulator": "playwright test --config playwright.emulator.config.ts",
+    "dev:worker": "wrangler dev --local --ip 127.0.0.1",
+    "dev:probe": "wrangler dev --local --ip 127.0.0.1 --config worker/probe/wrangler.jsonc --port 8788"
   },
   "dependencies": {
-    "@fontsource/ibm-plex-sans-arabic": "^5.2.0",
     "@fontsource-variable/manrope": "^5.2.0",
+    "@fontsource/ibm-plex-sans-arabic": "^5.2.0",
+    "@firebase/app": "0.16.7",
+    "@firebase/auth": "1.13.11",
     "i18next": "^26.3.4",
     "i18next-browser-languagedetector": "^8.2.0",
+    "jose": "^6.2.18",
     "lucide-react": "^0.577.0",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
@@ -33,6 +39,7 @@
     "@vitejs/plugin-react": "^6.0.0",
     "tailwindcss": "^4.2.0",
     "typescript": "~5.9.3",
-    "vite": "^8.0.0"
+    "vite": "^8.0.0",
+    "wrangler": "^4.169.0"
   }
 }

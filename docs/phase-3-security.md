@@ -1,0 +1,25 @@
+# SAVI backend security
+
+## Identity and data access
+
+The Worker verifies RS256 signatures against Google's Firebase certificates. It validates the key ID, issuer, exact audience, subject, expiry, issue time, and authentication time before trusting claims. Public certificates are cached per Worker isolate using Google's cache headers. An unknown key can trigger an early refresh, with a 30-second minimum between miss refreshes to limit upstream traffic. A failed refresh does not extend an expired cache. [Firebase ID token verification](https://firebase.google.com/docs/auth/admin/verify-id-tokens)
+
+Signature verification does not check revocation or whether the account was disabled after token issuance. Remove the restricted administrator document to end administrator access on the next check and use Firebase Console to disable the account or revoke refresh tokens. Already-issued tokens can remain usable for non-admin endpoints until they expire. Decide how to obtain authoritative account status or enforce an account revocation timestamp before exposing high-risk mutations. [Firebase session management](https://firebase.google.com/docs/auth/admin/manage-sessions)
+
+Browser access to every managed collection is denied by Firestore Rules. IAM authorizes the dedicated service account, so the API performs its own checks. OAuth tokens are cached until 60 seconds before expiry and refreshed once if Firestore rejects one. The private key signs short-lived assertions scoped to Firestore. The client fixes the database to `(default)`, limits query fields, blocks administrator writes, validates path segments, and bounds transaction conflict retries to three attempts. Transaction callbacks must have no external side effects. [Firestore REST API](https://firebase.google.com/docs/firestore/use-rest-api)
+
+## PIN foundation
+
+PIN helpers use unbiased sampling over eight decimal digits, Web Crypto HMAC-SHA-256, and Web Crypto verification. The verifier binds the candidate PIN to its wallet ID and purpose. Wallet identifiers encode 16 random bytes as unpadded base64url. Invalidation clears the verifier and marks the secret consumed. The future write transaction must set `consumedAt` using a Firestore server timestamp.
+
+The Firestore rate-limit utility tracks both the wallet and authenticated UID. Five failed requests per wallet or ten per account within 15 minutes trigger a 15-minute lock. Scoped document keys hash the identifiers. A single transaction reads both counters, persists both failures with server timestamps when starting windows, and returns the lock decision after the commit. The future activation route must read these counters before testing the PIN and include PIN state, wallet state, and failure writes in the same transaction. Return the rejected response after the counter commit. Choose additional abuse controls and validate contention costs before enabling activation.
+
+No Phase 3 route creates a wallet, generates a real PIN, changes ownership, or serializes a verifier. Keep operational secrets out of browser settings and logs.
+
+## Browser security
+
+API and Static Assets responses use MIME sniffing protection, a no-referrer policy, frame protection and a permissions policy. The full application CSP is report-only pending live Firebase sign-in testing. Frame protection, `object-src` and `base-uri` are enforced. APIs have no CORS allowlist. Vite forwards same-origin development API requests locally. Before enforcing the full policy, exercise Google popup sign-in and account actions against the configured Firebase auth domain and inspect browser CSP violations.
+
+## Free-tier limits
+
+Public health performs zero external reads. A warm verified identity or administrator health request uses one Firestore read. A cold path can also fetch signing certificates and acquire an OAuth token. The current documented Workers Free budget is 100,000 requests per day, 50 external subrequests per invocation, and 10 ms CPU. Firestore offers one free database with 50,000 reads, 20,000 writes, and 20,000 deletes per day. These are quota comparisons. Live Firestore IAM and cold and warm Worker CPU measurements remain validation requirements. The [isolated Phase 2 probe](phase-2-feasibility.md) is available for an approved disposable project and remote test. [Workers limits](https://developers.cloudflare.com/workers/platform/limits/), [Firestore quotas](https://firebase.google.com/docs/firestore/quotas)

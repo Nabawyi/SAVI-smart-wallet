@@ -3,6 +3,7 @@ import { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, Outlet, ScrollRestoration, useLocation } from 'react-router';
 import logo from '../assets/savi-logo.png';
+import { useAuth } from '../auth/AuthContext';
 import { officialStoreUrl } from '../config/site';
 
 function BrandLink() {
@@ -36,6 +37,7 @@ function LanguageSwitcher() {
 
 export function SiteHeader() {
   const { t } = useTranslation();
+  const { user } = useAuth();
 
   return (
     <header className="site-header">
@@ -48,7 +50,7 @@ export function SiteHeader() {
         </nav>
         <div className="header-actions">
           <LanguageSwitcher />
-          <Link to="/login" className="button button-outline header-sign-in">{t('common.signIn')}</Link>
+          <Link to={user ? '/dashboard' : '/login'} className="button button-outline header-sign-in">{t(user ? 'auth.accountLink' : 'common.signIn')}</Link>
         </div>
       </div>
     </header>

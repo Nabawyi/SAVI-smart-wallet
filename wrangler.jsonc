@@ -2,6 +2,9 @@
   "name": "savi-smart-wallet",
   "main": "worker/src/index.ts",
   "compatibility_date": "2026-11-28",
+  "secrets": {
+    "required": ["FIREBASE_PROJECT_ID", "FIREBASE_CLIENT_EMAIL", "FIREBASE_PRIVATE_KEY", "ACTIVATION_PIN_SECRET"]
+  },
   "assets": {
     "directory": "./dist",
     "not_found_handling": "single-page-application",

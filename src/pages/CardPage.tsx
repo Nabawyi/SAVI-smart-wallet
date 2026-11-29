@@ -2,6 +2,7 @@ import { CreditCard, KeyRound, Link2, Mail, MapPin, MessageCircle, Phone, ScanLi
 import { useTranslation } from 'react-i18next';
 import { Link, useParams, useSearchParams } from 'react-router';
 import { PagePanel } from '../components/PagePanel';
+import { useAuth } from '../auth/AuthContext';
 import { demoCards } from '../config/site';
 
 function UnavailableCard({ disabled = false }: { disabled?: boolean }) {
@@ -100,6 +101,7 @@ export function CardPage() {
 export function ActivationPage() {
   const { id } = useParams();
   const { t } = useTranslation();
+  const { verified } = useAuth();
 
   if (id !== demoCards.welcome) return <UnavailableCard disabled={id === demoCards.disabled} />;
 
@@ -112,7 +114,7 @@ export function ActivationPage() {
         <span>{t('card.pinLabel')}</span>
         <input disabled type="text" inputMode="numeric" maxLength={8} aria-describedby="pin-preview-notice" dir="ltr" />
       </label>
-      <Link to={`/login?${query}`} className="button button-primary full-width">{t('card.signInToActivate')}</Link>
+      <Link to={verified ? '/dashboard' : `/login?${query}`} className="button button-primary full-width">{t(verified ? 'auth.accountLink' : 'card.signInToActivate')}</Link>
       <Link to={`/c/${id}`} className="text-link">{t('card.backToCard')}</Link>
     </PagePanel>
   );

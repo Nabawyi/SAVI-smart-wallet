@@ -60,6 +60,17 @@ test('activation demo preserves its destination across the account layouts', asy
   await expect(page).toHaveURL(/\/activate\/demo-welcome$/);
 });
 
+test('the account route sends signed-out visitors to sign-in', async ({ page }) => {
+  await page.goto('/dashboard?next=https://example.test');
+  await expect(page).toHaveURL(/\/login$/);
+  await expect(page.getByText(en.auth.previewNotice)).toBeVisible();
+});
+
+test('the admin route preserves a safe sign-in destination', async ({ page }) => {
+  await page.goto('/admin');
+  await expect(page).toHaveURL(/login\?next=%2Fadmin$/);
+});
+
 test('recovery and disabled layouts omit personal details', async ({ page }) => {
   await page.goto('/c/demo-personal');
   await expect(page.getByText(en.card.demoRole)).toBeVisible();
@@ -108,9 +119,9 @@ test('all public layouts fit a 320px viewport in English and Arabic', async ({ p
 });
 
 test('the Worker scaffold returns a JSON 404 with caching disabled', async () => {
-  const response = worker.fetch();
+  const response = await worker.fetch(new Request('http://localhost/api/missing'));
 
   expect(response.status).toBe(404);
   expect(response.headers.get('Cache-Control')).toBe('no-store');
-  await expect(response.json()).resolves.toEqual({ error: 'not_found' });
+  await expect(response.json()).resolves.toMatchObject({ success: false, error: { code: 'NOT_FOUND' } });
 });

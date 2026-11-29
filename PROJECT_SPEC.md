@@ -1085,3 +1085,7 @@ Run the development server, TypeScript checks, and production build.
 Fix detected errors.
 
 Report the actual results and stop after Phase 1.
+
+## 32. PHASE 3 IMPLEMENTATION REFERENCE
+
+Phase 3 adds the public health, authenticated identity, and administrator health routes. See [API contracts and administrator bootstrap](docs/phase-3-api.md) and [backend security](docs/phase-3-security.md). These documents describe the Phase 3 implementation and its verification limits. The approved product requirements above remain the reference for later phases.
