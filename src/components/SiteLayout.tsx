@@ -1,0 +1,100 @@
+import { ChevronDown, Globe2 } from 'lucide-react';
+import { useEffect, useRef } from 'react';
+import { useTranslation } from 'react-i18next';
+import { Link, Outlet, ScrollRestoration, useLocation } from 'react-router';
+import logo from '../assets/savi-logo.png';
+import { officialStoreUrl } from '../config/site';
+
+function BrandLink() {
+  const { t } = useTranslation();
+
+  return (
+    <Link to="/" className="brand" aria-label={t('common.home')}>
+      <img src={logo} alt="SAVI" width="480" height="75" />
+    </Link>
+  );
+}
+
+function LanguageSwitcher() {
+  const { i18n, t } = useTranslation();
+
+  return (
+    <div className="language-switcher">
+      <Globe2 size={16} aria-hidden="true" />
+      <select
+        aria-label={t('common.language')}
+        value={i18n.resolvedLanguage ?? 'en'}
+        onChange={(event) => void i18n.changeLanguage(event.currentTarget.value)}
+      >
+        <option value="en" lang="en">English</option>
+        <option value="ar" lang="ar">العربية</option>
+      </select>
+      <ChevronDown size={13} aria-hidden="true" />
+    </div>
+  );
+}
+
+export function SiteHeader() {
+  const { t } = useTranslation();
+
+  return (
+    <header className="site-header">
+      <div className="shell header-row">
+        <BrandLink />
+        <nav className="header-nav" aria-label={t('common.mainNav')}>
+          <Link to="/#activation">{t('home.activationNav')}</Link>
+          <Link to="/#wallet-modes">{t('home.modesNav')}</Link>
+          <Link to="/#faq">{t('home.faqNav')}</Link>
+        </nav>
+        <div className="header-actions">
+          <LanguageSwitcher />
+          <Link to="/login" className="button button-outline header-sign-in">{t('common.signIn')}</Link>
+        </div>
+      </div>
+    </header>
+  );
+}
+
+export function SiteFooter() {
+  const { t } = useTranslation();
+
+  return (
+    <footer className="site-footer">
+      <div className="shell footer-row">
+        <BrandLink />
+        <nav className="footer-nav" aria-label={t('common.footerNav')}>
+          <Link to="/support">{t('common.support')}</Link>
+          <Link to="/privacy">{t('common.privacy')}</Link>
+          <Link to="/terms">{t('common.terms')}</Link>
+          <a href={officialStoreUrl}>{t('common.store')}</a>
+        </nav>
+      </div>
+    </footer>
+  );
+}
+
+export function SiteLayout() {
+  const { t } = useTranslation();
+  const { pathname, hash } = useLocation();
+  const previousPath = useRef(pathname);
+  const content = useRef<HTMLElement>(null);
+
+  useEffect(() => {
+    if (previousPath.current !== pathname && !hash) {
+      content.current?.focus({ preventScroll: true });
+    }
+    previousPath.current = pathname;
+  }, [pathname, hash]);
+
+  return (
+    <div className="site">
+      <a href="#main-content" className="skip-link">{t('common.skip')}</a>
+      <SiteHeader />
+      <main id="main-content" ref={content} tabIndex={-1}>
+        <Outlet />
+      </main>
+      <SiteFooter />
+      <ScrollRestoration />
+    </div>
+  );
+}
