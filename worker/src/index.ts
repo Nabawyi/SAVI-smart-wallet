@@ -6,6 +6,7 @@ import type { Firestore } from './firebase/client';
 import { firestoreTokenProvider } from './firebase/serviceAccount';
 import { verifyFirebaseToken } from './firebase/token';
 import { ApiError, failure, success } from './http';
+import { BackendUnavailable } from './backendDiagnostics';
 
 let connection: { config: ReturnType<typeof serviceAccount>; db: Firestore } | undefined;
 
@@ -35,6 +36,10 @@ export function createApi(verify = verifyFirebaseToken, connect: (env: Env) => P
       const administrator = emailVerified && Boolean(email) && await isAdmin(identity, connect(env));
       return success({ uid, email, emailVerified, displayName, isAdmin: administrator });
     } catch (error) {
+      if (error instanceof BackendUnavailable) {
+        console.warn('savi.backend_unavailable', { endpoint: path, ...error.diagnostic });
+        return failure('UNAVAILABLE');
+      }
       if (error instanceof ApiError) return failure(error.code);
       if (error instanceof FirestoreError) return failure(error.code === 'UNAVAILABLE' ? 'UNAVAILABLE' : 'CONFLICT');
       return failure('INTERNAL');

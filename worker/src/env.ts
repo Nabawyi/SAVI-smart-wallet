@@ -1,4 +1,4 @@
-import { ApiError } from './http';
+import { BackendUnavailable } from './backendDiagnostics';
 
 export interface Env {
   FIREBASE_PROJECT_ID?: string;
@@ -8,16 +8,18 @@ export interface Env {
 }
 
 export function projectId(value?: string) {
-  if (!value || !/^[a-z][a-z0-9-]{4,29}$/.test(value)) throw new ApiError('UNAVAILABLE');
+  if (!value) throw new BackendUnavailable('firebase_project_config', 'MISSING_CONFIG');
+  if (!/^[a-z][a-z0-9-]{4,29}$/.test(value)) throw new BackendUnavailable('firebase_project_config', 'INVALID_CONFIG');
   return value;
 }
 
 export function serviceAccount(env: Env) {
   const email = env.FIREBASE_CLIENT_EMAIL;
   const key = env.FIREBASE_PRIVATE_KEY?.trim().replaceAll('\\n', '\n').replaceAll('\r\n', '\n');
-  if (!email || !/^[\w-]+@[\w-]+\.iam\.gserviceaccount\.com$/.test(email)
-    || !key?.startsWith('-----BEGIN PRIVATE KEY-----\n') || !key.endsWith('-----END PRIVATE KEY-----')) {
-    throw new ApiError('UNAVAILABLE');
+  if (!email || !key) throw new BackendUnavailable('service_account_config', 'MISSING_CONFIG');
+  if (!/^[\w-]+@[\w-]+\.iam\.gserviceaccount\.com$/.test(email)
+    || !key.startsWith('-----BEGIN PRIVATE KEY-----\n') || !key.endsWith('-----END PRIVATE KEY-----')) {
+    throw new BackendUnavailable('service_account_config', 'INVALID_CONFIG');
   }
   return { project: projectId(env.FIREBASE_PROJECT_ID), email, key };
 }

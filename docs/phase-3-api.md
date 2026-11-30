@@ -23,6 +23,8 @@ Copy `.dev.vars.example` to the repository-root `.dev.vars`. Fill in the followi
 | `FIREBASE_PRIVATE_KEY` | Service account PKCS#8 PEM key from its key file |
 | `ACTIVATION_PIN_SECRET` | 32 cryptographically random bytes represented as 64 hex characters for future PIN helpers |
 
+Use dotenv syntax for `.dev.vars`. Write one assignment per line and end quoted values at the closing quote. A quoted PKCS#8 key may contain literal or escaped newlines. Restart local Wrangler after editing the file if the running Worker still has the previous bindings.
+
 Create a default Firestore Standard database in the disposable project and apply `firestore.rules`. Give the dedicated service account only the IAM permissions required for Firestore entity reads, writes, and transactions. Prefer a narrowly scoped custom role where supported. The predefined Cloud Datastore User role is the documented data-access fallback for the disposable project. [Firestore IAM](https://firebase.google.com/docs/firestore/security/iam)
 
 Firebase Auth emulator tokens are unsigned. Use Firebase-signed tokens from the disposable project for live Worker authorization checks. Emulator integration tests use isolated data and explicitly mocked backend authorization where needed.

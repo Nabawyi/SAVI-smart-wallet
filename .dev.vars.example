@@ -1,4 +1,5 @@
 # Local application Worker. Keep actual credentials in .dev.vars.
+# Write one KEY=value assignment per line. End quoted values at the closing quote.
 FIREBASE_PROJECT_ID=
 FIREBASE_CLIENT_EMAIL=
 # Paste the private key locally only. Quoted, escaped newlines are supported.

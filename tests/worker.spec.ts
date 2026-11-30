@@ -30,6 +30,7 @@ test('OAuth exchange signs a short-lived Firestore-scoped assertion', async () =
   const result = await firestoreAccessToken(email, await exportPKCS8(privateKey), async (url, request) => {
     expect(url).toBe('https://oauth2.googleapis.com/token');
     expect(request?.method).toBe('POST');
+    expect(request?.redirect).toBe('manual');
     const form = request?.body as URLSearchParams;
     expect(form.get('grant_type')).toBe('urn:ietf:params:oauth:grant-type:jwt-bearer');
     const { payload } = await jwtVerify(form.get('assertion')!, publicKey, {

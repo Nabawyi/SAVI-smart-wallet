@@ -1,9 +1,8 @@
 import { decodeProtectedHeader, importX509, jwtVerify } from 'jose';
 import type { JWTVerifyGetKey } from 'jose';
+import { BackendUnavailable, fetchUpstream } from '../backendDiagnostics';
 
 const certificateUrl = 'https://www.googleapis.com/robot/v1/metadata/x509/securetoken@system.gserviceaccount.com';
-
-export class FirebaseKeysUnavailable extends Error {}
 
 export function firebaseSigningKeys(request = fetch, clock = Date.now): JWTVerifyGetKey {
   let certificates: Record<string, string> = Object.create(null);
@@ -16,8 +15,11 @@ export function firebaseSigningKeys(request = fetch, clock = Date.now): JWTVerif
     const now = clock();
     if (now >= expires || (!Object.hasOwn(certificates, kid) && now >= nextMissRefresh)) {
       try {
-        const response = await request(certificateUrl, { redirect: 'error', signal: AbortSignal.timeout(5000) });
-        if (!response.ok) throw new Error();
+        const response = await fetchUpstream('firebase_certificates', request, certificateUrl, { signal: AbortSignal.timeout(5000) });
+        if (!response.ok) {
+          await response.body?.cancel().catch(() => {});
+          throw new BackendUnavailable('firebase_certificates', 'UPSTREAM_HTTP_ERROR', response.status);
+        }
         const body = await response.json() as Record<string, string>;
         if (!body || typeof body !== 'object' || Array.isArray(body) || !Object.keys(body).length
           || Object.values(body).some((value) => typeof value !== 'string' || !value.startsWith('-----BEGIN CERTIFICATE-----'))) {
@@ -31,8 +33,9 @@ export function firebaseSigningKeys(request = fetch, clock = Date.now): JWTVerif
         keys = new Map();
         expires = now + Math.max(0, ttl - age) * 1000;
         nextMissRefresh = now + 30_000;
-      } catch {
-        throw new FirebaseKeysUnavailable();
+      } catch (error) {
+        if (error instanceof BackendUnavailable) throw error;
+        throw new BackendUnavailable('firebase_certificates', 'INVALID_RESPONSE');
       }
     }
     if (!Object.hasOwn(certificates, kid)) throw new Error('unknown_signing_key');
@@ -43,7 +46,7 @@ export function firebaseSigningKeys(request = fetch, clock = Date.now): JWTVerif
       keys.set(kid, key);
       return key;
     } catch {
-      throw new FirebaseKeysUnavailable();
+      throw new BackendUnavailable('firebase_certificate_import', 'KEY_IMPORT_FAILED');
     }
   };
 }

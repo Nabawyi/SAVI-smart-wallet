@@ -8,6 +8,8 @@ Signature verification does not check revocation or whether the account was disa
 
 Browser access to every managed collection is denied by Firestore Rules. IAM authorizes the dedicated service account, so the API performs its own checks. OAuth tokens are cached until 60 seconds before expiry and refreshed once if Firestore rejects one. The private key signs short-lived assertions scoped to Firestore. The client fixes the database to `(default)`, limits query fields, blocks administrator writes, validates path segments, and bounds transaction conflict retries to three attempts. Transaction callbacks must have no external side effects. [Firestore REST API](https://firebase.google.com/docs/firestore/use-rest-api)
 
+Backend fetches use Workers' manual redirect mode and reject HTTP 3xx before following any redirect. When an upstream dependency fails, Wrangler logs `savi.backend_unavailable` with the endpoint, operation, diagnostic code, and an upstream status or allowlisted provider code when available. The API returns the generic `UNAVAILABLE` error. The diagnostic logger omits URLs, credentials, upstream bodies, and raw exception text. [Workers Request API](https://developers.cloudflare.com/workers/runtime-apis/request/)
+
 ## PIN foundation
 
 PIN helpers use unbiased sampling over eight decimal digits, Web Crypto HMAC-SHA-256, and Web Crypto verification. The verifier binds the candidate PIN to its wallet ID and purpose. Wallet identifiers encode 16 random bytes as unpadded base64url. Invalidation clears the verifier and marks the secret consumed. The future write transaction must set `consumedAt` using a Firestore server timestamp.

@@ -3,6 +3,7 @@ import { X509Certificate } from 'node:crypto';
 import { rootCertificates } from 'node:tls';
 import { createLocalJWKSet, exportJWK, exportPKCS8, generateKeyPair, SignJWT } from 'jose';
 import { createApi } from '../worker/src/index';
+import { BackendUnavailable, fetchUpstream } from '../worker/src/backendDiagnostics';
 import { requireWalletOwner } from '../worker/src/authorization';
 import { createFirestore } from '../worker/src/firebase/client';
 import { firebaseSigningKeys, verifyFirebaseToken } from '../worker/src/firebase/token';
@@ -66,8 +67,9 @@ test('signing certificate cache follows max-age, Age and rotation', async () => 
   let now = 1_000;
   let requests = 0;
   const cert = rootCertificates.find((pem) => new X509Certificate(pem).publicKey.asymmetricKeyType === 'rsa')!;
-  const keys = firebaseSigningKeys(async (input) => {
+  const keys = firebaseSigningKeys(async (input, options) => {
     expect(String(input)).toContain('/metadata/x509/securetoken');
+    expect(options?.redirect).toBe('manual');
     requests += 1;
     return Response.json(requests === 1 ? { old: cert } : { rotated: cert }, {
       headers: { 'Cache-Control': 'public, max-age=120', Age: '30' },
@@ -87,6 +89,35 @@ test('signing certificate cache follows max-age, Age and rotation', async () => 
   expect(requests).toBe(3);
 });
 
+test('backend rejects upstream redirects and logs only allowlisted diagnostics', async () => {
+  let requests = 0;
+  await expect(fetchUpstream('oauth_token', async (_url, options) => {
+    requests += 1;
+    expect(options?.redirect).toBe('manual');
+    return new Response(null, { status: 307, headers: { Location: 'https://example.test/private-fixture' } });
+  }, 'https://oauth2.googleapis.com/token', { method: 'POST' })).rejects.toMatchObject({
+    diagnostic: { operation: 'oauth_token', code: 'UNEXPECTED_REDIRECT', upstreamStatus: 307 },
+  });
+  expect(requests).toBe(1);
+
+  const route = createApi(async () => { throw new BackendUnavailable('firebase_certificates', 'UPSTREAM_HTTP_ERROR', 503, 'private-fixture'); });
+  const original = console.warn;
+  const logs: unknown[][] = [];
+  console.warn = (...args: unknown[]) => logs.push(args);
+  try {
+    const response = await route(get('/api/admin/health', 'abc.def.ghi'), env);
+    expect(response.status).toBe(503);
+    expect(await response.json()).toEqual({
+      success: false, error: { code: 'UNAVAILABLE', message: 'Required service temporarily unavailable' },
+    });
+  } finally {
+    console.warn = original;
+  }
+  expect(logs).toEqual([['savi.backend_unavailable', {
+    endpoint: '/api/admin/health', operation: 'firebase_certificates', code: 'UPSTREAM_HTTP_ERROR', upstreamStatus: 503,
+  }]]);
+});
+
 test('OAuth tokens cache until shortly before expiry and can refresh after rejection', async () => {
   let now = 0;
   let calls = 0;
@@ -104,6 +135,7 @@ test('Firestore restricts document paths and retries conflicts as new transactio
   let begins = 0;
   let commits = 0;
   const firestore = createFirestore(project, async () => 'fixture', async (url, request) => {
+    expect(request?.redirect).toBe('manual');
     const path = new URL(String(url)).pathname;
     const body = request?.body ? JSON.parse(String(request.body)) : {};
     if (path.endsWith(':beginTransaction')) {

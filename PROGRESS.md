@@ -54,3 +54,11 @@ Implementation and local verification are complete. The app Worker serves public
 - The application Worker lacks local service-account credentials. Firebase-signed end-to-end requests, live OAuth and Firestore IAM, live email and Google sign-in, and remote Cloudflare CPU measurements remain unverified. No administrator was bootstrapped. See the [API guide](docs/phase-3-api.md) and [backend security notes](docs/phase-3-security.md).
 
 Stopped at the Phase 3 boundary for founder review.
+
+### Phase 3 live administrator check
+
+Resolved two independent causes of HTTP 503. Wrangler loaded the repository-root `.dev.vars`, where the quoted Firebase project, service-account email, and private key assignments had trailing commas. The running Worker logged `firebase_project_config / INVALID_CONFIG`. The three commas were removed and the underlying credential values were preserved.
+
+Local workerd also reproduced a `TypeError` for the unsupported `redirect: "error"` option. Certificate, OAuth, and Firestore requests now use manual mode and reject redirects. Failure logs carry only the operation and sanitized codes. Live local workerd checks returned HTTP 200 for Google certificates, service-account OAuth, and the Firestore administrator read. The read confirmed one correctly shaped administrator document. The signed-in administrator page at `127.0.0.1:8787` verified access successfully. The Auth Emulator was disabled for the live check. The signed-out endpoint returned HTTP 401.
+
+TypeScript, the production build, all 21 browser and Worker checks, and all 5 Firebase emulator tests passed. The live debugging work stayed within Phase 3.

@@ -1,5 +1,6 @@
 import { ApiError } from './http';
-import { FirebaseKeysUnavailable, verifyFirebaseToken } from './firebase/token';
+import { BackendUnavailable } from './backendDiagnostics';
+import { verifyFirebaseToken } from './firebase/token';
 import type { Identity } from './firebase/token';
 import type { Firestore } from './firebase/client';
 import { projectId } from './env';
@@ -14,7 +15,8 @@ export async function requireAuth(request: Request, project: string | undefined,
   try {
     return await verify(token, firebaseProject);
   } catch (error) {
-    throw new ApiError(error instanceof FirebaseKeysUnavailable ? 'UNAVAILABLE' : 'UNAUTHORIZED');
+    if (error instanceof BackendUnavailable) throw error;
+    throw new ApiError('UNAUTHORIZED');
   }
 }
 

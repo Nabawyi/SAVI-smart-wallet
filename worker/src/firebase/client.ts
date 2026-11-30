@@ -3,6 +3,7 @@ import type {
 } from './models';
 import { decodeFields, encodeValue } from './values';
 import type { Fields } from './values';
+import { BackendUnavailable, fetchUpstream } from '../backendDiagnostics';
 
 interface Collections {
   users: UserDocument;
@@ -67,11 +68,10 @@ export function createFirestore(project: string, accessToken: (invalidToken?: st
 
   async function call<T>(suffix: string, body?: object, missing = false): Promise<T | null> {
     try {
-      const send = (token: string) => request(base + suffix, {
+      const send = (token: string) => fetchUpstream('firestore', request, base + suffix, {
         method: body ? 'POST' : 'GET',
         headers: { Authorization: `Bearer ${token}`, ...(body && { 'Content-Type': 'application/json' }) },
         body: body && JSON.stringify(body),
-        redirect: 'error',
         signal: AbortSignal.timeout(10_000),
       });
       const token = await accessToken();
@@ -87,9 +87,13 @@ export function createFirestore(project: string, accessToken: (invalidToken?: st
       }
       const outcome = await response.json().catch(() => null) as { error?: { status?: string } } | null;
       const status = outcome?.error?.status;
-      throw new FirestoreError(status === 'ABORTED' ? 'ABORTED' : status === 'ALREADY_EXISTS' ? 'CONFLICT' : 'UNAVAILABLE');
+      if (status === 'ABORTED' || status === 'ALREADY_EXISTS') {
+        throw new FirestoreError(status === 'ABORTED' ? 'ABORTED' : 'CONFLICT');
+      }
+      throw new BackendUnavailable('firestore', 'UPSTREAM_HTTP_ERROR', response.status, status);
     } catch (error) {
-      throw error instanceof FirestoreError ? error : new FirestoreError('UNAVAILABLE');
+      if (error instanceof FirestoreError || error instanceof BackendUnavailable) throw error;
+      throw new BackendUnavailable('firestore', 'INVALID_RESPONSE');
     }
   }
 
