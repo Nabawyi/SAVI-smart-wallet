@@ -55,3 +55,15 @@ Future wallet and profile mutation routes must validate an exact JSON schema bef
 ## Tests and structure
 
 Run `npm run typecheck`, `npm test`, and `npm run build`. With Java and Firebase CLI installed, run `firebase emulators:exec --only auth,firestore --project demo-savi "npm run test:emulator"`. The Worker router is in `worker/src/index.ts`, authorization in `authorization.ts`, and the backend Firestore client and value codecs in `worker/src/firebase/`.
+
+### Private live Firestore validation
+
+Confirm the selected Spark project is approved for development testing and contains no production customer data. From the checkout, run:
+
+```sh
+node scripts/phase3-live-validation.mjs --approved-development-project <project-id>
+```
+
+The runner requires the matching project ID in `.dev.vars` and `.env.local`. It uses the existing Firestore client in a separate local workerd instance and a fresh signed-out Chromium session. Set `SAVI_BROWSER_PATH` to an installed Chromium-based browser executable if needed. The runner logs the project ID, unique run ID, and sanitized results.
+
+A private transport maps the client's typed fixture paths into `_phase3_validation`. The app Worker's collection allowlist stays unchanged. The runner's delete check uses the same authenticated REST transport with an update-time precondition after matching the run marker. If an interruption prevents cleanup, use the logged run ID to identify and manually remove only its marked records.

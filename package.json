@@ -10,6 +10,7 @@
     "dev": "vite",
     "typecheck": "tsc --noEmit",
     "build": "tsc --noEmit && vite build",
+    "build:remote-dev": "tsc --noEmit && vite build --mode savi-dev --outDir dist-savi-dev",
     "preview": "vite preview",
     "test": "playwright test",
     "test:emulator": "playwright test --config playwright.emulator.config.ts",

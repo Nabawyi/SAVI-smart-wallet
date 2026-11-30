@@ -62,3 +62,22 @@ Resolved two independent causes of HTTP 503. Wrangler loaded the repository-root
 Local workerd also reproduced a `TypeError` for the unsupported `redirect: "error"` option. Certificate, OAuth, and Firestore requests now use manual mode and reject redirects. Failure logs carry only the operation and sanitized codes. Live local workerd checks returned HTTP 200 for Google certificates, service-account OAuth, and the Firestore administrator read. The read confirmed one correctly shaped administrator document. The signed-in administrator page at `127.0.0.1:8787` verified access successfully. The Auth Emulator was disabled for the live check. The signed-out endpoint returned HTTP 401.
 
 TypeScript, the production build, all 21 browser and Worker checks, and all 5 Firebase emulator tests passed. The live debugging work stayed within Phase 3.
+
+### Phase 3 final live Firestore validation
+
+Completed on 2026-11-30. The founder confirmed that `savi-smart-platform` is the approved Spark development project and contains no production customer data. The separate local workerd runner used the configured service account and verified live create, retrieve, update, query, server timestamps, atomic writes, transaction commit and rollback, duplicate-create rejection, and deletion in `_phase3_validation`.
+
+- A failed transaction preserved both prior values. Two competing transactions committed after one live `ABORTED` and left both counters at 2. A separate forced-rollback check received three live `ABORTED` responses and stopped at the three-attempt limit.
+- Both rate-limit counters persisted at 5 across client instances, with the wallet lock enforced. Live anonymous REST and signed-out Chromium reads and writes each returned HTTP 403.
+- All seven records belonging to run `phase3-8df61ae4-765a-4561-aab0-b0778f290036` were deleted and verified absent. The runner, invocation, and details are in the [Phase 3 API guide](docs/phase-3-api.md) and [security notes](docs/phase-3-security.md).
+- TypeScript, production build, 21 browser and Worker checks, and 5 Firebase emulator checks passed. Open validation remains Cloudflare Free CPU measurement in an approved remote environment. Work stopped within Phase 3.
+
+### Phase 3 remote Cloudflare validation
+
+On 2026-11-30, Cloudflare registered the approved account subdomain and deployed the isolated Worker at [savi-dev.savi-smart-platform.workers.dev](https://savi-dev.savi-smart-platform.workers.dev) on Workers Free. It confirmed four encrypted bindings for the approved Spark development project. The deployment reused the dedicated development service-account key and used a separate random PIN secret. Public health returned HTTP 200 for all 15 requests. The two protected routes returned HTTP 401 for each missing and malformed bearer check. Three direct SPA routes served HTML with HTTP 200. Deployed Chromium checks passed in English and Arabic RTL, including the signed-out administrator redirect.
+
+Cloudflare GraphQL Analytics recorded 17 of 19 anonymous API responses with zero runtime errors. Public health CPU ranged from 0.168 to 0.313 ms, with a 0.230 ms P50. Public health wall time ranged from 0.355 to 0.657 ms, with a 0.586 ms P50. Two separate health requests reported isolate-start CPU of 4.271 ms and 5.333 ms. A certificate-fetch control rejected an invalid signature after one upstream request, using 3.495 ms CPU and 28.377 ms wall time. A signed-out read directly from the remote browser into Firestore returned HTTP 403.
+
+The founder confirmed that the deployed Firebase Authorized Domain, email and password sign-in, Google Sign-In, administrator access, and normal-user administrator denial all passed. The administrator success screen requires an HTTP 200 response from the deployed Worker after it verifies the token and reads the administrator document through Firestore with a service-account OAuth token. Phase 3 remains open until representative Cloudflare timing and resource outcomes are verified for both authenticated API routes. Enforcing the full CSP and validating Firebase token revocation remain mandatory before production.
+
+The separate build, Wrangler dry run, secret scan, production build, 21 browser and Worker tests, and 5 emulator tests passed. See the [Phase 3 remote validation guide](docs/phase-3-remote-validation.md).

@@ -24,4 +24,15 @@ API and Static Assets responses use MIME sniffing protection, a no-referrer poli
 
 ## Free-tier limits
 
-Public health performs zero external reads. A warm verified identity or administrator health request uses one Firestore read. A cold path can also fetch signing certificates and acquire an OAuth token. The current documented Workers Free budget is 100,000 requests per day, 50 external subrequests per invocation, and 10 ms CPU. Firestore offers one free database with 50,000 reads, 20,000 writes, and 20,000 deletes per day. These are quota comparisons. Live Firestore IAM and cold and warm Worker CPU measurements remain validation requirements. The [isolated Phase 2 probe](phase-2-feasibility.md) is available for an approved disposable project and remote test. [Workers limits](https://developers.cloudflare.com/workers/platform/limits/), [Firestore quotas](https://firebase.google.com/docs/firestore/quotas)
+Public health performs zero external reads. A warm verified identity or administrator health request uses one Firestore read. A cold path can also fetch signing certificates and acquire an OAuth token. The current documented Workers Free budget is 100,000 requests per day, 50 external subrequests per invocation, and 10 ms CPU. Firestore offers one free database with 50,000 reads, 20,000 writes, and 20,000 deletes per day. The configured development project's live IAM and data operations passed the checks below. Cold and warm CPU measurements on a deployed Workers Free instance remain open. The [isolated Phase 2 probe](phase-2-feasibility.md) is available for an approved disposable project and remote test. [Workers limits](https://developers.cloudflare.com/workers/platform/limits/), [Firestore quotas](https://firebase.google.com/docs/firestore/quotas)
+
+## Live Phase 3 validation
+
+On 2026-11-30 the founder confirmed that `savi-smart-platform` is the approved Spark development project and contains no production customer data. The private local workerd runner used database `(default)` and run `phase3-8df61ae4-765a-4561-aab0-b0778f290036` in `_phase3_validation`.
+
+- Document creation, retrieval, update, filtered query, server timestamps, and duplicate-create rejection passed against live Firestore.
+- An atomic batch and a transaction committed. An explicit rollback succeeded. A transaction that combined an update with a duplicate create was rejected, and both existing records retained their prior values.
+- Two concurrent transactions both committed after one live `ABORTED`, and both counters finished at 2. A separate check rolled back each transaction before its commit. Firestore returned `ABORTED` three times, the client stopped at its attempt limit, and the counter stayed at 2.
+- Both rate-limit counters reached 5 across client instances. A subsequent attempt honored the wallet lock and left the wallet count unchanged.
+- Live unauthenticated REST reads and writes returned HTTP 403. A fresh signed-out Chromium session also received HTTP 403 for both operations.
+- All seven run-marked records were deleted with update-time preconditions. Follow-up reads returned HTTP 404 for every deleted record. The application Worker's routes and Firestore policy stayed unchanged.
