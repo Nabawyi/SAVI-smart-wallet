@@ -90,7 +90,18 @@ All three routes require a verified Firebase account. The Worker reads the verif
 
 Omitted fields stay at their saved values. An empty optional string or empty link array clears that value. Unexpected properties and invalid fields return HTTP 400. An oversized body returns HTTP 413. A stale version returns HTTP 409 and the caller can reload and review. The persistent account limit returns HTTP 429 with `Retry-After`. The wallet list's first-page total uses a Firestore aggregation. Subsequent pages retain cursor-based pagination.
 
-Public card endpoints continue to return wallet state only. For field limits and settings behavior, see the [Phase 6 dashboard guide](phase-6-customer-dashboard.md).
+The Phase 6 development release returns wallet state on public card requests. Its profile, overview, wallet list, and wallet detail queries passed with the existing development indexes. [Phase 6 dashboard guide](phase-6-customer-dashboard.md), [Live contract results](phase-6-remote-validation.md#live-validation)
+
+### Phase 7 wallet modes
+
+| Method and route | Input and success data |
+| --- | --- |
+| `PATCH /api/me/wallets/:publicId/mode` | Requires a verified Firebase account and an enabled activated wallet it owns. JSON with required `mode` of `personal` or `lost`, optional current `version`, and optional boolean `publish` defaulting to true. Returns the owner's wallet summary. |
+| `GET /api/cards/:publicId` | Public state and, for an enabled activated wallet whose owner published its current mode, only that mode's explicitly provided profile fields. Missing or invalid wallets return HTTP 404. |
+
+Owner wallet summaries now include `modeVersion` and `profilePublished`. Clients use `version` to reject an edit against a newer wallet mode. A request without a version applies to the current authorized wallet state in the transaction. For `publish: false`, send the current `mode` to hide profile details while retaining that mode. Unexpected fields or invalid values return 400. An unverified or non-owner request returns 403. A stale version or disabled wallet returns 409. Admin statistics also include the count of wallets in Personal Mode.
+
+Disabled and unactivated responses contain only `state`. Activated Personal Mode with details hidden returns only `state: "activated"`. An activated Lost Mode card with details hidden also includes `mode: "lost"`. A published profile uses the `profile` object for its mode. Empty optional fields are omitted. There is no public profile selector, coordinate endpoint, or alternate query-based mode. [Public response examples](phase-7-public-modes.md#public-response-contract)
 
 ## Tests and structure
 

@@ -22,11 +22,19 @@ Phase 5 derives ownership from the verified Firebase subject. Claiming a wallet 
 
 ## Customer profile privacy
 
-The Worker derives the profile key from the authenticated, email-verified Firebase subject. A bounded ownership query gates profile writes, and a disabled activated wallet still establishes ownership. Profile endpoints accept no owner selector and apply the same owner policy to administrator accounts. The public card handler reads wallet state only.
+The Worker derives the profile key from the authenticated, email-verified Firebase subject. A bounded ownership query gates profile writes, and a disabled activated wallet still establishes ownership. Profile endpoints accept no owner selector and apply the same owner policy to administrator accounts.
 
 Each section requires its current version. A Firestore transaction checks the version and records the profile update with its persistent per-account limit of 12 successful saves per minute. The limiter uses a hashed key in a separate namespace from activation PIN counters. Server timestamps and section versions are managed by the Worker. Profile bodies are capped at 16 KiB and restricted to explicit fields. Profile text renders as text, and URLs require HTTPS and undergo platform validation. Contact fields and profile responses stay outside diagnostic logs and shared caches. [Phase 6 dashboard guide](phase-6-customer-dashboard.md)
 
+Live development checks confirmed direct Firestore denial for anonymous, normal-user, and administrator client sessions. A new sign-in preserved the rate limit. Concurrent writes preserved saved values and public cards returned wallet state only. [Remote privacy and concurrency checks](phase-6-remote-validation.md#live-validation)
+
 Before production, require a documented and tested account data-removal procedure. Verify the requester's identity, decide how any linked wallets and recovery obligations will be handled, and inventory records keyed to the account. Include the Firebase Auth identity, shared user profile, rate-limit records, support records, and retention in backups and logs. Approve and verify the deletion workflow before exposing any self-service action.
+
+## Public card privacy
+
+Public card disclosure in the Phase 7 local build requires an enabled activated wallet and an owner-confirmed publication marker for its current mode. A preexisting wallet without the marker shows a branded fallback. The Worker reads only the relevant profile fields and validates them before returning a mode-specific projection. Disabled cards return their state before any profile read. The same wallet record arbitrates mode and administrative availability changes in a transaction.
+
+Public card API responses carry `Cache-Control: no-store`, `X-Robots-Tag: noindex, nofollow`, and `Referrer-Policy: no-referrer`. The HTML includes a robots directive. Shareable QR links remain accessible to anyone who has the URL. Coordinates for wallet recovery stay in the visitor's current page until the visitor opens the reviewed WhatsApp draft. The visitor controls sending it. [Phase 7 public modes guide](phase-7-public-modes.md)
 
 ## Browser security
 

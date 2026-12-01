@@ -358,7 +358,7 @@ test('Phase 5 activates only for verified users, consumes the PIN atomically and
   expect((await submit(next, owner)).status).toBe(200);
   const owned = await db.query('wallets', { field: 'ownerUid', value: owner }, 10);
   expect(new Set(owned.map((item) => item.publicId))).toEqual(new Set([id, next]));
-  const ownSummary = { publicId: id, activatedAt: wallet?.activatedAt, isEnabled: true, mode: 'personal' };
+  const ownSummary = { publicId: id, activatedAt: wallet?.activatedAt, isEnabled: true, mode: 'personal', modeVersion: 0, profilePublished: false };
   expect(await (await call(`/api/me/wallets/${id}`, owner)).json()).toEqual({ success: true, data: ownSummary });
   expect((await call(`/api/me/wallets/${id}`, other)).status).toBe(403);
   expect(await (await call('/api/me/wallets', other)).json()).toEqual({
@@ -574,7 +574,7 @@ test('Phase 5 accepts a verified Google emulator account and paginates only its 
   expect(last.nextCursor).toBeNull();
   const wallets = [...first.wallets, ...last.wallets];
   expect(new Set(wallets.map((wallet) => wallet.publicId))).toEqual(new Set([...ownedIds, known]));
-  expect(wallets.every((wallet) => Object.keys(wallet).sort().join() === 'activatedAt,isEnabled,mode,publicId')).toBe(true);
+  expect(wallets.every((wallet) => Object.keys(wallet).sort().join() === 'activatedAt,isEnabled,mode,modeVersion,profilePublished,publicId')).toBe(true);
   expect(wallets.find((wallet) => wallet.publicId === ownedIds[0])).toMatchObject({ isEnabled: false, mode: 'lost' });
   expect((await api.call(`${route}?cursor=${hidden}`, uid)).status).toBe(200);
   expect((await api.call(`${route}?uid=${foreign}`, uid)).status).toBe(400);
@@ -962,6 +962,36 @@ test('Phase 6 verified owner edits private profiles and navigates paginated wall
   await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(expectedUrl);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
 
+  await expect(main.getByRole('button', { name: en.publicModes.switchLost })).toHaveCount(0);
+  await nav.getByRole('link', { name: en.wallets.title }).click();
+  const enabledEntry = main.locator('.customer-wallet-list li').filter({ has: page.getByRole('button', { name: en.publicModes.switchLost }) }).first();
+  const modePath = await enabledEntry.getByRole('link', { name: en.dashboard.walletDetails }).getAttribute('href');
+  const enabledWallet = main.locator('.customer-wallet-list li').filter({ hasText: modePath!.split('/').at(-1)! });
+  const publicUrl = await enabledWallet.getByRole('link', { name: en.activation.viewCard }).getAttribute('href');
+  expect(modePath).toBeTruthy();
+  expect(publicUrl).toBeTruthy();
+  await enabledWallet.getByRole('button', { name: en.publicModes.switchLost }).click();
+  const confirmation = enabledWallet.getByRole('region', { name: en.publicModes.confirmLost });
+  await expect(confirmation.getByText('+12025550101')).toBeVisible();
+  await expect(confirmation.getByText(en.publicModes.lostDisclosure)).toBeVisible();
+  const beforeConfirm = (await (await api.call('/api/me' + modePath!.replace('/dashboard', ''), localId)).json()).data;
+  expect(beforeConfirm).toMatchObject({ mode: 'personal', profilePublished: false });
+  await confirmation.getByRole('button', { name: en.publicModes.confirmChange }).click();
+  await expect(enabledWallet.getByRole('status')).toHaveText(en.publicModes.saved);
+  await expect(enabledWallet.getByText(en.home.lostTitle, { exact: true })).toBeVisible();
+  await page.goto(new URL(publicUrl!).pathname);
+  await expect(main.getByRole('heading', { name: en.publicModes.foundHeading })).toBeVisible();
+  await expect(main.getByText('اسم تجريبي', { exact: true })).toHaveCount(0);
+  await page.goto(modePath!);
+  await main.getByRole('button', { name: en.publicModes.switchPersonal }).click();
+  await expect(main.getByText(en.publicModes.personalDisclosure)).toBeVisible();
+  await main.getByRole('button', { name: en.publicModes.confirmChange }).click();
+  await expect(main.getByText(en.publicModes.saved, { exact: true })).toBeVisible();
+  await expect(main.getByRole('link', { name: en.activation.viewCard })).toHaveAttribute('href', publicUrl!);
+  await page.goto(new URL(publicUrl!).pathname);
+  await expect(main.getByRole('heading', { name: 'اسم تجريبي' })).toBeVisible();
+  await expect(main.getByText('Local reward fixture')).toHaveCount(0);
+  await page.goto(modePath!);
   await nav.getByRole('link', { name: en.dashboard.settings }).click();
   await expect(main.getByText(email)).toBeVisible();
   await expect(main.getByText(en.dashboard.passwordProvider)).toBeVisible();
@@ -973,6 +1003,131 @@ test('Phase 6 verified owner edits private profiles and navigates paginated wall
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
   await main.getByRole('button', { name: ar.auth.logout }).click();
   await expect(page).toHaveURL(/\/login\?next=/);
+});
+
+test('Phase 7 consent, owner-only modes, and public projections follow live emulator records', async () => {
+  const requests: URL[] = [];
+  const db = emulatorDb((url) => { requests.push(url); });
+  const api = activationApi(db);
+  const owner = randomUUID();
+  const outsider = randomUUID();
+  const wallet = await ownedProfileFixture(db, owner, true);
+  const sibling = await ownedProfileFixture(db, owner, true);
+  const empty = await ownedProfileFixture(db, outsider, true);
+  const unactivated = await activationWallet(db, false);
+  const read = async (id: string, query = '') => {
+    const reply = await api.call(`/api/cards/${id}${query}`, null);
+    expect(reply.status).toBe(200);
+    expect(reply.headers.get('Cache-Control')).toBe('no-store');
+    expect(reply.headers.get('X-Robots-Tag')).toBe('noindex, nofollow');
+    expect(reply.headers.get('Referrer-Policy')).toBe('no-referrer');
+    return (await reply.json()).data as unknown;
+  };
+  const mode = (id: string, body: object, uid: string | null = owner, client = api) =>
+    client.call(`/api/me/wallets/${id}/mode`, uid, 'PATCH', body);
+  const old = await db.read('wallets', wallet);
+  await db.create({ collection: 'users', id: owner, data: {
+    uid: owner, accountEmail: 'private-account@example.test', fullName: 'Public fixture', professionalTitle: 'Test role',
+    bio: '<img src=x onerror=alert(1)>', phone: '+12025550100', whatsapp: '+12025550101', publicEmail: 'public-contact@example.test',
+    website: 'https://example.test', personalVersion: 2, socialLinks: [
+      { platform: 'instagram', label: 'Synthetic social', url: 'https://www.instagram.com/fixture' },
+      { platform: 'custom', label: 'Unsafe fixture', url: 'javascript:alert(1)' },
+    ], recoveryName: 'Legacy private name', recoveryPhone: '+12025550102', recoveryWhatsapp: '+12025550103',
+    rewardMessage: 'رسالة تجريبية', preferredLanguage: 'ar',
+  }, serverTimes: ['createdAt', 'updatedAt'] });
+  requests.length = 0;
+  expect(await read(wallet)).toEqual({ state: 'activated' });
+  expect(requests.map((url) => url.pathname.split('/').at(-2))).toEqual(['wallets']);
+  expect(await read(unactivated)).toEqual({ state: 'unactivated' });
+  expect((await api.call('/api/cards/' + generateWalletId(), null)).status).toBe(404);
+  expect((await api.call('/api/cards/invalid', null)).status).toBe(404);
+  expect((await mode(wallet, { mode: 'lost' }, null)).status).toBe(401);
+  expect((await mode(wallet, { mode: 'lost' }, 'unverified')).status).toBe(403);
+  expect((await mode(wallet, { mode: 'lost' }, outsider)).status).toBe(403);
+  expect((await mode(unactivated, { mode: 'lost' })).status).toBe(403);
+  for (const invalid of [{ mode: 'invalid' }, { mode: 'lost', ownerUid: owner }, { mode: 'lost', version: -1 }, { mode: 'lost', publish: 1 }]) {
+    expect((await mode(wallet, invalid)).status).toBe(400);
+  }
+  expect((await mode(wallet, { mode: 'personal', version: 0 })).status).toBe(200);
+  requests.length = 0;
+  const personal = {
+    state: 'activated', mode: 'personal', profile: {
+      fullName: 'Public fixture', professionalTitle: 'Test role', bio: '<img src=x onerror=alert(1)>', phone: '+12025550100',
+      whatsapp: '+12025550101', publicEmail: 'public-contact@example.test', website: 'https://example.test/',
+      socialLinks: [{ platform: 'instagram', label: 'Synthetic social', url: 'https://www.instagram.com/fixture' }],
+    },
+  };
+  expect(await read(wallet, '?view=recovery')).toEqual(personal);
+  expect(requests).toHaveLength(2);
+  const masks = requests[1]?.searchParams.getAll('mask.fieldPaths');
+  expect(masks?.sort()).toEqual(['bio', 'fullName', 'phone', 'professionalTitle', 'publicEmail', 'socialLinks', 'uid', 'website', 'whatsapp']);
+  expect((await mode(sibling, { mode: 'personal' })).status).toBe(200);
+  const changed = await mode(wallet, { mode: 'lost', version: 1 });
+  expect(changed.status).toBe(200);
+  expect((await changed.json()).data).toMatchObject({ publicId: wallet, mode: 'lost', modeVersion: 2, profilePublished: true });
+  requests.length = 0;
+  expect(await read(wallet)).toEqual({ state: 'activated', mode: 'lost', profile: {
+    recoveryPhone: '+12025550102', recoveryWhatsapp: '+12025550103', rewardMessage: 'رسالة تجريبية',
+  } });
+  expect(requests).toHaveLength(2);
+  expect(requests[1]?.searchParams.getAll('mask.fieldPaths').sort()).toEqual(['recoveryPhone', 'recoveryWhatsapp', 'rewardMessage', 'uid']);
+  expect(await read(sibling)).toEqual(personal);
+  expect((await api.call('/api/me/profile/personal', owner, 'PATCH', { version: 2, fullName: 'Updated fixture', website: '' })).status).toBe(200);
+  expect(await read(sibling)).toMatchObject({ mode: 'personal', profile: { fullName: 'Updated fixture' } });
+  expect(JSON.stringify(await read(sibling))).not.toContain('website');
+  expect((await mode(wallet, { mode: 'personal', version: 1 })).status).toBe(409);
+  expect((await mode(wallet, { mode: 'personal', version: 2 })).status).toBe(200);
+  expect(await read(wallet)).toEqual(await read(sibling));
+  expect((await mode(wallet, { mode: 'personal', version: 3, publish: false })).status).toBe(200);
+  expect(await read(wallet)).toEqual({ state: 'activated' });
+  expect(await read(sibling)).toMatchObject({ mode: 'personal' });
+  const after = await db.read('wallets', wallet);
+  expect(after).toEqual({ ...old, mode: 'personal', publishedMode: null, modeVersion: 4, updatedAt: after?.updatedAt });
+  expect(after?.updatedAt).not.toBe(old?.updatedAt);
+  expect((await mode(empty, { mode: 'personal' }, outsider)).status).toBe(200);
+  expect(await read(empty)).toEqual({ state: 'activated' });
+  expect((await mode(empty, { mode: 'lost' }, outsider)).status).toBe(200);
+  expect(await read(empty)).toEqual({ state: 'activated', mode: 'lost' });
+  expect(await db.read('users', outsider)).toBeNull();
+});
+
+test('Phase 7 overlapping mode updates and administrator disabling preserve wallet integrity', async () => {
+  const db = emulatorDb();
+  const api = activationApi(db);
+  const owner = randomUUID();
+  const administrator = randomUUID();
+  await emulatorAdmin(administrator);
+  const wallet = await ownedProfileFixture(db, owner, true);
+  const ownerRoute = `/api/me/wallets/${wallet}/mode`;
+  const adminRoute = `/api/admin/wallets/${wallet}/availability`;
+  const requestMode = (client: typeof api, mode: string, version: number) => client.call(ownerRoute, owner, 'PATCH', { mode, version });
+  const disable = (client: typeof api, isEnabled: boolean) => client.call(adminRoute, administrator, 'PATCH', { isEnabled, confirm: true });
+  const stale = await overlapFirestoreRead(
+    (paused) => requestMode(activationApi(paused), 'personal', 0),
+    () => requestMode(api, 'lost', 0),
+  );
+  expect(stale.status).toBe(409);
+  expect((await db.read('wallets', wallet))?.mode).toBe('lost');
+  const blocked = await overlapFirestoreRead(
+    (paused) => requestMode(activationApi(paused), 'personal', 1),
+    () => disable(api, false),
+  );
+  expect(blocked.status).toBe(409);
+  expect(await db.read('wallets', wallet)).toMatchObject({ mode: 'lost', isEnabled: false, ownerUid: owner, pinStatus: 'consumed', modeVersion: 1 });
+  const reads: string[] = [];
+  const visiting = activationApi(emulatorDb((url) => { reads.push(url.pathname); }));
+  expect((await (await visiting.call(`/api/cards/${wallet}`, null)).json()).data).toEqual({ state: 'disabled' });
+  expect(reads).toHaveLength(1);
+  expect((await requestMode(api, 'personal', 1)).status).toBe(409);
+  expect((await disable(api, true)).status).toBe(200);
+  const laterDisable = await overlapFirestoreRead(
+    (paused) => disable(activationApi(paused), false),
+    () => requestMode(api, 'personal', 1),
+  );
+  expect(laterDisable.status).toBe(200);
+  expect(await db.read('wallets', wallet)).toMatchObject({ mode: 'personal', isEnabled: false, ownerUid: owner, pinStatus: 'consumed', modeVersion: 2 });
+  const stats = (await (await api.call('/api/admin/stats', administrator)).json()).data as WalletStats;
+  expect(stats.personal + stats.lost).toBe(stats.total);
 });
 
 test('Phase 4 Worker authorization, aggregation, idempotency and PIN transactions use real emulator records', async () => {
@@ -1041,7 +1196,7 @@ test('Phase 4 Worker authorization, aggregation, idempotency and PIN transaction
   expect(new Set(ids).size).toBe(100);
   expect(ids.every((walletId) => walletIdPattern.test(walletId))).toBe(true);
   expect(await data<WalletStats>(await call('/api/admin/stats'))).toEqual({
-    ...baseline, total: baseline.total + 100, unactivated: baseline.unactivated + 100,
+    ...baseline, total: baseline.total + 100, unactivated: baseline.unactivated + 100, personal: baseline.personal + 100,
   });
   const listed: AdminWallet[] = [];
   let cursor: string | null = null;
@@ -1116,7 +1271,7 @@ test('Phase 4 Worker authorization, aggregation, idempotency and PIN transaction
   expect(await db.read('wallets', id)).toMatchObject({ ownerUid: null, lifecycleStatus: 'unactivated', mode: 'personal', batchId });
   await db.update({ collection: 'wallets', id, data: { ownerUid: ordinary, lifecycleStatus: 'activated', mode: 'lost' } });
   expect((await call(regenPath, 'POST', { confirm: true, pinVersion: 4 })).status).toBe(409);
-  expect(await data(await call(card, 'GET', undefined, ''))).toEqual({ state: 'activated' });
+  expect(await data(await call(card, 'GET', undefined, ''))).toEqual({ state: 'activated', mode: 'lost' });
   expect(await data(await call(root + '?filter=lifecycleStatus&value=activated'))).toMatchObject({
     wallets: expect.arrayContaining([expect.objectContaining({ publicId: id })]),
   });

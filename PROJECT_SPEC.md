@@ -490,15 +490,9 @@ Display:
 - Website links.
 - Save Contact vCard action, if approved.
 
-Include a small “Found this wallet?” recovery action.
+Include a small “Found this wallet?” action that leads to general SAVI support while the card is in Personal Mode. Recovery contacts are reserved for a wallet in published Lost Mode.
 
-This action does not create an additional operating mode.
-
-It allows a finder to reach the recovery contact options even when the wallet owner has not yet enabled Lost Mode.
-
-Only expose recovery contact information that the owner has explicitly configured for public recovery use.
-
-Do not expose internal records.
+Before showing profile details at the permanent QR address, obtain explicit publication confirmation for the wallet and selected mode. Tell the owner that anyone with the QR link can see the active mode’s saved details, including later edits. Keep the public fallback available until the owner confirms publication and allow the owner to hide the details again.
 
 ## 15. LOST MODE
 
@@ -510,7 +504,6 @@ Display:
 
 - SAVI logo.
 - Clear lost wallet message.
-- Owner recovery display name.
 - Call Owner button.
 - WhatsApp Owner button.
 - Share Found Location button.
@@ -519,12 +512,11 @@ Display:
 
 Recovery information:
 
-- Recovery display name.
 - Phone number.
 - WhatsApp number.
 - Optional reward message.
 
-Require the owner to confirm their recovery contact information before enabling Lost Mode.
+Show the owner the configured recovery phone and WhatsApp before enabling Lost Mode. Require confirmation and show a warning when both are absent. A wallet with no recovery contacts shows generic guidance.
 
 The finder must not need an account.
 
@@ -542,9 +534,9 @@ Only request permission when the finder explicitly clicks Share Found Location.
 
 After permission is granted:
 
-- Obtain the available coordinates.
-- Generate a shareable map URL.
-- Prepare a WhatsApp message containing the location.
+- Obtain one set of coordinates and validate the latitude and longitude.
+- Generate a shareable map URL and prepare a WhatsApp message containing the location on the visitor's device.
+- Show the draft for review before opening WhatsApp.
 - Allow the finder to send the message manually.
 
 Do not store finder coordinates in Firestore.
@@ -732,6 +724,8 @@ Phase 6 stores one shared profile per verified Firebase UID, created on the firs
 - lifecycleStatus
 - isEnabled
 - mode
+- publishedMode (optional, set only after the owner confirms publication)
+- modeVersion (optional, defaults to zero for existing wallets)
 - batchId
 - createdAt
 - activatedAt
@@ -786,7 +780,7 @@ Suggested endpoints:
 - GET /api/me/profile
 - PATCH /api/me/profile/personal
 - PATCH /api/me/profile/recovery
-- PATCH /api/wallets/:id/mode
+- PATCH /api/me/wallets/:publicId/mode
 - GET /api/admin/stats
 - GET /api/admin/wallets
 - POST /api/admin/wallets/generate
@@ -1033,7 +1027,7 @@ Implement one shared personal and recovery profile per verified wallet owner, pr
 
 Phase 7 — Public Card Experience
 
-Implement Personal Mode, Lost Mode, independent wallet mode switches, contact actions, and location sharing.
+Implement public Personal Mode and Lost Mode, independent owner-only mode switches and publication confirmation per wallet, contact actions, and a browser-only WhatsApp location draft. Administrative disabling takes precedence over both modes. [Phase 7 implementation](docs/phase-7-public-modes.md)
 
 Phase 8 — Testing and Production Readiness
 

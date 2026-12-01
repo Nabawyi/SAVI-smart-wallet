@@ -3,18 +3,20 @@ import { ContactRound, Eye, LayoutDashboard, LifeBuoy, Settings, WalletCards as 
 import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, NavLink, Outlet, useParams } from 'react-router';
-import { profileInitials } from '../../shared/profile';
 import { walletIdPattern } from '../../shared/wallets';
+import type { OwnedWallet } from '../../shared/wallets';
 import { myDashboard, myWallet } from '../auth/apiClient';
 import { useAuth } from '../auth/AuthContext';
 import { nextQuery } from '../auth/navigation';
 import { useAuthTask } from '../auth/useAuthTask';
 import { usePageTitle } from '../components/PagePanel';
+import { InitialsAvatar } from '../components/ProfileCard';
 import { LanguageSwitcher } from '../components/SiteLayout';
 import { firebaseAuth } from '../config/firebase';
 import { cardUrl } from '../config/qr';
 import { MyWallets, WalletCards, WalletFacts } from '../pages/MyWallets';
 import { DashboardStatus, useDashboardResource } from './resource';
+import { WalletModeControl } from './WalletModeControl';
 
 const navigation = [
   { path: '/dashboard', label: 'dashboard.overview', icon: LayoutDashboard },
@@ -42,11 +44,6 @@ function DashboardShell() {
     </aside>
     <div className="customer-main"><Outlet /></div>
   </div>;
-}
-
-export function InitialsAvatar({ name }: { name: string }) {
-  const { i18n } = useTranslation();
-  return <span className="avatar customer-avatar" aria-hidden="true">{profileInitials(name, i18n.resolvedLanguage)}</span>;
 }
 
 function DashboardSignOut() {
@@ -147,18 +144,26 @@ export function DashboardWalletDetails() {
   usePageTitle(t('dashboard.walletDetails'));
   const load = useCallback((signal: AbortSignal) => myWallet(id, signal), [id]);
   const { data, error, retry } = useDashboardResource(load);
-  const url = data && cardUrl(data.publicId);
   return <>
     <Link to="/dashboard/wallets" className="text-link">{t('wallets.title')}</Link>
     <h1>{t('dashboard.walletDetails')}</h1>
-    {!data ? <DashboardStatus error={walletIdPattern.test(id) ? error : 'FORBIDDEN'} retry={retry} wallet /> : <div className="customer-grid">
-      <section className="customer-card">
-        <h2>{t('wallets.identity')}</h2><bdi dir="ltr">{data.publicId}</bdi>
-        <WalletFacts wallet={data} />
-      </section>
-      {url ? <CardQr key={url} url={url} /> : <p className="notice">{t('dashboard.qrUnavailable')}</p>}
-    </div>}
+    {!data ? <DashboardStatus error={walletIdPattern.test(id) ? error : 'FORBIDDEN'} retry={retry} wallet />
+      : <WalletDetails key={data.publicId} initial={data} />}
   </>;
+}
+
+function WalletDetails({ initial }: { initial: OwnedWallet }) {
+  const { t } = useTranslation();
+  const [wallet, setWallet] = useState(initial);
+  const url = cardUrl(wallet.publicId);
+  return <div className="customer-grid">
+    <section className="customer-card">
+      <h2>{t('wallets.identity')}</h2><bdi dir="ltr">{wallet.publicId}</bdi>
+      <WalletFacts wallet={wallet} />
+      <WalletModeControl wallet={wallet} onChange={setWallet} />
+    </section>
+    {url ? <CardQr key={url} url={url} /> : <p className="notice">{t('dashboard.qrUnavailable')}</p>}
+  </div>;
 }
 
 export function DashboardSettings() {

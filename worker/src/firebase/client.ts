@@ -3,6 +3,7 @@ import type {
 } from './models';
 import { decodeFields, encodeValue } from './values';
 import type { Fields } from './values';
+import type { ProfileSection } from '../../../shared/profile';
 import { BackendUnavailable, fetchUpstream } from '../backendDiagnostics';
 
 interface Collections {
@@ -29,7 +30,8 @@ type RestError = { error?: { status?: string } };
 const fields = {
   users: ['uid', 'accountEmail', 'fullName', 'professionalTitle', 'bio', 'phone', 'whatsapp', 'publicEmail', 'website', 'socialLinks', 'personalVersion', 'recoveryVersion',
     'recoveryName', 'recoveryPhone', 'recoveryWhatsapp', 'rewardEnabled', 'rewardMessage', 'preferredLanguage', 'createdAt', 'updatedAt'],
-  wallets: ['publicId', 'ownerUid', 'lifecycleStatus', 'isEnabled', 'mode', 'batchId', 'batchLabel', 'pinStatus', 'pinVersion', 'createdAt', 'activatedAt', 'updatedAt'],
+  wallets: ['publicId', 'ownerUid', 'lifecycleStatus', 'isEnabled', 'mode', 'publishedMode', 'modeVersion',
+    'batchId', 'batchLabel', 'pinStatus', 'pinVersion', 'createdAt', 'activatedAt', 'updatedAt'],
   activationSecrets: ['pinVerifier', 'consumed', 'generatedAt', 'consumedAt', 'failedAttempts', 'lockedUntil'],
   admins: ['uid', 'createdAt'],
   rateLimits: ['count', 'windowStartedAt', 'lockedUntil'],
@@ -118,6 +120,16 @@ export function createFirestore(project: string, accessToken: (invalidToken?: st
       ? (await call<{ found?: Document }[]>(':batchGet', { documents: [name], transaction }))?.[0]?.found
       : await call<Document>(`/${collection}/${encodeURIComponent(id)}`, undefined, true);
     return document ? decodeFields(document.fields) as unknown as Collections[C] : null;
+  }
+
+  async function readPublicProfile(uid: string, section: ProfileSection) {
+    reference(root, 'users', uid);
+    const paths = section === 'personal'
+      ? ['uid', 'fullName', 'professionalTitle', 'bio', 'phone', 'whatsapp', 'publicEmail', 'website', 'socialLinks']
+      : ['uid', 'recoveryPhone', 'recoveryWhatsapp', 'rewardMessage'];
+    const search = new URLSearchParams(paths.map((field) => ['mask.fieldPaths', field]));
+    const doc = await call<Document>(`/users/${encodeURIComponent(uid)}?${search}`, undefined, true);
+    return doc ? decodeFields(doc.fields) : null;
   }
 
   async function readBatch<const R extends readonly Reference<Collection>[]>(references: R, transaction: string) {
@@ -228,7 +240,7 @@ export function createFirestore(project: string, accessToken: (invalidToken?: st
     const rows = await call<{ document?: Document }[]>(':runQuery', {
       structuredQuery: {
         ...ownedWalletQuery(uid),
-        select: { fields: ['publicId', 'ownerUid', 'lifecycleStatus', 'isEnabled', 'mode', 'activatedAt']
+        select: { fields: ['publicId', 'ownerUid', 'lifecycleStatus', 'isEnabled', 'mode', 'modeVersion', 'publishedMode', 'activatedAt']
           .map((fieldPath) => ({ fieldPath })) },
         orderBy: [{ field: { fieldPath: '__name__' }, direction: 'ASCENDING' }],
         ...(cursor && { startAt: { before: false, values: [{ referenceValue: reference(root, 'wallets', cursor) }] } }),
@@ -270,7 +282,7 @@ export function createFirestore(project: string, accessToken: (invalidToken?: st
   }
 
   return {
-    read, query, commit, transact, listWallets, listOwnedWallets, ownedWalletOverview,
+    read, readPublicProfile, query, commit, transact, listWallets, listOwnedWallets, ownedWalletOverview,
     countWallets: async (filter?: WalletFilter) => (await countWalletDocuments(walletQuery(filter))).count,
     countOwnedWallets: async (uid: string) => (await countWalletDocuments(ownedWalletQuery(uid))).count,
     create: (write: Omit<Write, 'kind'>) => commit([{ ...write, kind: 'create' } as Write]),

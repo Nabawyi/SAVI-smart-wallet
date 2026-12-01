@@ -26,9 +26,9 @@ Keep the Firebase web app's original `AUTH_DOMAIN` and leave `VITE_FIREBASE_AUTH
 | `/activate/demo-welcome` | Activation layout and navigation to sign-in |
 | `/login`, `/register`, `/forgot-password` | Firebase Auth forms when configured |
 | `/verify-email`, `/auth/action` | Email verification and password reset action handling |
-| `/c/:publicId`, `/activate/:publicId` | Wallet state and verified-account activation for generated cards |
+| `/c/:publicId`, `/activate/:publicId` | Permanent public wallet page and verified-account activation for generated cards |
 | `/dashboard` | Verified account overview with wallet totals and profile readiness |
-| `/dashboard/wallets`, `/dashboard/wallets/:publicId` | Owned-wallet list, details, and permanent QR preview |
+| `/dashboard/wallets`, `/dashboard/wallets/:publicId` | Owned-wallet list, details, mode controls, and permanent QR preview |
 | `/dashboard/profile`, `/dashboard/recovery`, `/dashboard/preview` | Shared profile editors and private previews |
 | `/dashboard/settings` | Private identity, sign-in methods, language, and password reset |
 | `/c/demo-personal` | Fictional personal card with a link to recovery |
@@ -64,7 +64,11 @@ Open a generated card's URL and follow the activation prompt. Sign in or registe
 
 ## Customer dashboard
 
-Open `/dashboard` with a verified Firebase account. Activate a wallet to unlock the editors. One account shares its saved personal and recovery sections across all of its wallets. The dashboard previews are private, and public cards continue to show wallet state. [Phase 6 dashboard guide](docs/phase-6-customer-dashboard.md)
+Open `/dashboard` with a verified Firebase account. Activate a wallet to unlock the editors. One account shares its saved personal and recovery sections across all of its wallets. The dashboard previews remain private. In the Phase 7 local build, each wallet can publish the chosen section at its permanent QR address once its owner confirms publication. [Phase 6 dashboard guide](docs/phase-6-customer-dashboard.md)
+
+## Public card modes
+
+An enabled activated wallet displays the section the owner selected and published. The same QR URL works in either mode. Lost Mode can offer manual contact and a voluntary location draft for WhatsApp. The location draft stays on the visitor's page until they choose to open WhatsApp. Use synthetic fixtures for local validation. [Phase 7 public modes guide](docs/phase-7-public-modes.md)
 
 ## Files and configuration
 

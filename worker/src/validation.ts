@@ -1,5 +1,6 @@
 import { ApiError } from './http';
 import { walletIdPattern } from '../../shared/wallets';
+import type { WalletMode } from '../../shared/wallets';
 
 export function invalid(): never {
   throw new ApiError('BAD_REQUEST');
@@ -57,7 +58,7 @@ export function walletIdentifier(value: unknown) {
   return id;
 }
 
-export function walletMode(value: unknown) {
+export function walletMode(value: unknown): WalletMode {
   if (value !== 'personal' && value !== 'lost') return invalid();
   return value;
 }

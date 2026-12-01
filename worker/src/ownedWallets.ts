@@ -2,18 +2,49 @@ import { walletIdPattern } from '../../shared/wallets';
 import type { OwnedWallet, OwnedWalletPage } from '../../shared/wallets';
 import type { Firestore } from './firebase/client';
 import type { WalletDocument } from './firebase/models';
+import type { Identity } from './firebase/token';
+import { requireWalletOwner } from './authorization';
 import { BackendUnavailable } from './backendDiagnostics';
-import { invalid, walletIdentifier } from './validation';
+import { ApiError } from './http';
+import { boundedInteger, exactObject, invalid, readJson, walletIdentifier, walletMode } from './validation';
 
 const pageSize = 12;
 
 export function ownedWalletSummary(wallet: WalletDocument): OwnedWallet {
+  const mode = wallet.mode === 'lost' ? 'lost' : 'personal';
+  const version = wallet.modeVersion;
   return {
     publicId: wallet.publicId,
     activatedAt: wallet.activatedAt ?? null,
     isEnabled: wallet.isEnabled === true,
-    mode: wallet.mode === 'lost' ? 'lost' : 'personal',
+    mode,
+    modeVersion: typeof version === 'number' && Number.isSafeInteger(version) && version > 0 ? version : 0,
+    profilePublished: wallet.mode === mode && wallet.publishedMode === mode,
   };
+}
+
+export async function setOwnedWalletMode(db: Firestore, identity: Identity, id: string, request: Request) {
+  walletIdentifier(id);
+  const input = exactObject(await readJson(request), ['mode', 'version', 'publish'], ['mode']);
+  const mode = walletMode(input.mode);
+  const expectedVersion = input.version === undefined ? undefined : boundedInteger(input.version, 0, Number.MAX_SAFE_INTEGER);
+  if (input.publish !== undefined && typeof input.publish !== 'boolean') return invalid();
+  const publishedMode = input.publish === false ? null : mode;
+  return db.transact(async (read) => {
+    const wallet = await requireWalletOwner(identity, id, { read });
+    const current = ownedWalletSummary(wallet);
+    if (!current.isEnabled || (expectedVersion !== undefined && current.modeVersion !== expectedVersion)) {
+      throw new ApiError('CONFLICT');
+    }
+    if (publishedMode === null && mode !== current.mode) return invalid();
+    if (current.mode === mode && current.profilePublished === (publishedMode !== null)) return { writes: [], result: current };
+    if (current.modeVersion === Number.MAX_SAFE_INTEGER) throw new ApiError('CONFLICT');
+    const data = { mode, publishedMode, modeVersion: current.modeVersion + 1 };
+    return {
+      writes: [{ kind: 'patch', collection: 'wallets', id, data, serverTimes: ['updatedAt'] }],
+      result: ownedWalletSummary({ ...wallet, ...data }),
+    };
+  });
 }
 
 export function validateOwnedDocuments(documents: Awaited<ReturnType<Firestore['listOwnedWallets']>>, uid: string) {

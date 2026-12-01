@@ -52,6 +52,13 @@ test('API authenticates the signed identity and checks the restricted admin docu
   expect((await route(get('/api/me/profile', 'abc.def.ghi'), env)).status).toBe(401);
   expect((await route(get('/api/me/profile', unverified), env)).status).toBe(403);
   expect((await route(get('/api/me/profile?uid=founder', ordinary), env)).status).toBe(400);
+  const mode = (token?: string) => new Request(`http://localhost/api/me/wallets/${generateWalletId()}/mode`, {
+    method: 'PATCH', headers: { 'Content-Type': 'application/json', ...(token && { Authorization: `Bearer ${token}` }) },
+    body: JSON.stringify({ mode: 'lost' }),
+  });
+  expect((await route(mode(), env)).status).toBe(401);
+  expect((await route(mode('abc.def.ghi'), env)).status).toBe(401);
+  expect((await route(mode(unverified), env)).status).toBe(403);
   expect((await route(get('/api/admin/health?uid=founder', ordinary), env)).status).toBe(403);
   const me = await route(get('/api/me?uid=founder', ordinary), env);
   expect(me.status).toBe(200);

@@ -5,11 +5,12 @@ import { Link, useParams, useSearchParams } from 'react-router';
 import { PagePanel } from '../components/PagePanel';
 import { useAuth } from '../auth/AuthContext';
 import { demoCards } from '../config/site';
-import { ApiClientError, publicCardState } from '../auth/apiClient';
+import { ApiClientError, publicCardData } from '../auth/apiClient';
 import { ActivationSignIn, WalletActivation } from './WalletActivation';
 import { nextQuery } from '../auth/navigation';
 import { walletIdPattern } from '../../shared/wallets';
-import type { CardState } from '../../shared/wallets';
+import type { PublicCard } from '../../shared/wallets';
+import { PublicPersonalProfile, PublicRecoveryProfile } from './PublicWalletProfile';
 
 function UnavailableCard({ disabled = false, demo = false }: { disabled?: boolean; demo?: boolean }) {
   const { t } = useTranslation();
@@ -119,25 +120,38 @@ export function ActivationPage() {
 
 function LiveCard({ id, activation = false }: { id: string; activation?: boolean }) {
   const { t } = useTranslation();
-  const [state, setState] = useState<CardState | 'missing' | 'error' | null>(null);
+  const [card, setCard] = useState<PublicCard | 'missing' | 'error' | null>(null);
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     const controller = new AbortController();
-    void publicCardState(id, controller.signal).then((value) => {
-      if (!controller.signal.aborted) setState(value);
+    void publicCardData(id, controller.signal).then((value) => {
+      if (!controller.signal.aborted) setCard(value);
     }).catch((error: unknown) => {
-      if (!controller.signal.aborted) setState(error instanceof ApiClientError && error.status === 404 ? 'missing' : 'error');
+      if (!controller.signal.aborted) setCard(error instanceof ApiClientError && error.status === 404 ? 'missing' : 'error');
     });
     return () => controller.abort();
   }, [id, attempt]);
-  if (!state) return <PagePanel title={t('auth.working')} />;
-  if (state === 'error') return <PagePanel title={t('card.checkFailed')}><button className="button button-outline" onClick={() => {
-    setState(null);
-    setAttempt(attempt + 1);
+  useEffect(() => {
+    function revalidate(event: PageTransitionEvent) {
+      if (!event.persisted) return;
+      setCard(null);
+      setAttempt((current) => current + 1);
+    }
+    window.addEventListener('pageshow', revalidate);
+    return () => window.removeEventListener('pageshow', revalidate);
+  }, []);
+  if (!card) return <PagePanel title={t('auth.working')} />;
+  if (card === 'error') return <PagePanel title={t('card.checkFailed')}><button className="button button-outline" onClick={() => {
+    setCard(null);
+    setAttempt((current) => current + 1);
   }}>{t('auth.adminRetry')}</button></PagePanel>;
-  if (state === 'missing' || state === 'disabled') return <UnavailableCard disabled={state === 'disabled'} />;
-  if (activation) return <ActivationSignIn id={id} claimed={state === 'activated'} />;
-  if (state === 'activated') return <PagePanel title={t('card.activatedTitle')} description={t('card.activatedNotice')} icon={CreditCard} />;
+  if (card === 'missing' || card.state === 'disabled') return <UnavailableCard disabled={card !== 'missing'} />;
+  if (activation) return <ActivationSignIn id={id} claimed={card.state === 'activated'} />;
+  if (card.state === 'activated') {
+    if (card.mode === 'lost') return <PublicRecoveryProfile profile={card.profile} />;
+    if (card.mode === 'personal') return <PublicPersonalProfile profile={card.profile} />;
+    return <PagePanel title={t('card.activatedTitle')} description={t('publicModes.personalFallback')} icon={CreditCard} />;
+  }
   return <WelcomeCard id={id} />;
 }
 

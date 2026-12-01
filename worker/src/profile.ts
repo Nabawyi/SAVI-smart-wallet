@@ -26,7 +26,7 @@ function parseLink(value: unknown, legacy = false): SocialLink | null {
   return label && url ? { platform: platform as Platform, label, url } : null;
 }
 
-function parsePersonal(value: Record<string, unknown>, legacy: boolean): PersonalProfile {
+export function parsePersonal(value: Record<string, unknown>, legacy: boolean): PersonalProfile {
   const clean = {
     fullName: normalizeProfileText(value.fullName, profileLimits.fullName),
     professionalTitle: normalizeProfileText(value.professionalTitle, profileLimits.professionalTitle),
@@ -51,7 +51,7 @@ function parsePersonal(value: Record<string, unknown>, legacy: boolean): Persona
   };
 }
 
-function parseRecovery(value: Record<string, unknown>, legacy: boolean): RecoveryProfile {
+export function parseRecovery(value: Record<string, unknown>, legacy: boolean): RecoveryProfile {
   const recoveryPhone = normalizeProfilePhone(value.recoveryPhone);
   const recoveryWhatsapp = normalizeProfilePhone(value.recoveryWhatsapp);
   const rewardMessage = normalizeProfileText(value.rewardMessage, profileLimits.rewardMessage, true);

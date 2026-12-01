@@ -1,6 +1,6 @@
 import { firebaseAuth } from '../config/firebase';
 import { activationStates, walletIdPattern } from '../../shared/wallets';
-import type { ActivationState, CardState, OwnedWallet, OwnedWalletPage } from '../../shared/wallets';
+import type { ActivationState, OwnedWallet, OwnedWalletPage, PublicCard, WalletMode } from '../../shared/wallets';
 import type { DashboardView, ProfileSection, ProfileSections, ProfileView } from '../../shared/profile';
 
 type Me = { uid: string; email: string | null; emailVerified: boolean; displayName: string | null; isAdmin: boolean };
@@ -58,6 +58,11 @@ export function myWallet(id: string, signal: AbortSignal) {
   return authenticatedRequest<OwnedWallet>(`/api/me/wallets/${id}`, { signal });
 }
 
+export function updateWalletMode(id: string, body: { mode: WalletMode; version: number; publish: boolean }, signal: AbortSignal) {
+  if (!walletIdPattern.test(id)) throw new ApiClientError(400, 'BAD_REQUEST');
+  return authenticatedRequest<OwnedWallet>(`/api/me/wallets/${id}/mode`, { method: 'PATCH', body, signal });
+}
+
 export function myDashboard(signal: AbortSignal) {
   return authenticatedRequest<DashboardView>('/api/me/profile?overview=1', { signal });
 }
@@ -100,14 +105,15 @@ async function authenticatedRequest<T>(path: string, options: { method?: 'POST' 
   return data;
 }
 
-export async function publicCardState(id: string, cancellation: AbortSignal): Promise<CardState> {
+export async function publicCardData(id: string, cancellation: AbortSignal): Promise<PublicCard> {
   const response = await fetch(`/api/cards/${encodeURIComponent(id)}`, {
     headers: { Accept: 'application/json' }, mode: 'same-origin', credentials: 'omit', cache: 'no-store',
     redirect: 'error', signal: AbortSignal.any([cancellation, AbortSignal.timeout(15_000)]),
   });
-  const { state } = await readResponse<{ state: CardState }>(response);
+  const card = await readResponse<PublicCard>(response);
+  const { state } = card;
   if (state !== 'unactivated' && state !== 'disabled' && state !== 'activated') throw new ApiClientError(0, 'INVALID_RESPONSE');
-  return state;
+  return card;
 }
 
 async function readResponse<T>(response: Response) {

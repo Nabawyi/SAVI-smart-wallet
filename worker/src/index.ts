@@ -1,6 +1,6 @@
 import { isAdmin, requireAdmin, requireAuth, requireVerifiedEmail, requireWalletOwner } from './authorization';
 import { activateWallet, activationStatus } from './activation';
-import { ownedWallets, ownedWalletSummary } from './ownedWallets';
+import { ownedWallets, ownedWalletSummary, setOwnedWalletMode } from './ownedWallets';
 import { readDashboard, readProfile, saveProfile } from './profile';
 import type { ProfileSection } from '../../shared/profile';
 import { serviceAccount } from './env';
@@ -32,12 +32,13 @@ export function createApi(verify = verifyFirebaseToken, connect = firestore) {
     const wallet = /^\/api\/admin\/wallets\/([^/]+)(?:\/(generate-pin|regenerate-pin|availability))?$/.exec(path);
     const activation = /^\/api\/wallets\/([^/]+)\/activation$/.exec(path);
     const card = /^\/api\/cards\/([^/]+)(\/activate)?$/.exec(path);
-    const customer = /^\/api\/me\/wallets(?:\/([^/]+))?$/.exec(path);
+    const customer = /^\/api\/me\/wallets(?:\/([^/]+)(\/mode)?)?$/.exec(path);
     const profile = /^\/api\/me\/profile(?:\/(personal|recovery))?$/.exec(path);
     const generate = path === '/api/admin/wallets/generate';
     const admin = wallet || ['/api/admin/health', '/api/admin/stats', '/api/admin/wallets'].includes(path);
     if (!admin && !card && !activation && !customer && !profile && path !== '/api/health' && path !== '/api/me') return failure('NOT_FOUND');
-    const method = wallet?.[2] === 'availability' || profile?.[1] ? 'PATCH' : generate || wallet?.[2] || card?.[2] ? 'POST' : 'GET';
+    const method = wallet?.[2] === 'availability' || profile?.[1] || customer?.[2]
+      ? 'PATCH' : generate || wallet?.[2] || card?.[2] ? 'POST' : 'GET';
     if (request.method !== method) return failure('METHOD_NOT_ALLOWED', { allowedMethod: method });
 
     try {
@@ -71,6 +72,7 @@ export function createApi(verify = verifyFirebaseToken, connect = firestore) {
         requireVerifiedEmail(identity);
         if (customer[1]) {
           if (searchParams.size) return invalid();
+          if (customer[2]) return success(await setOwnedWalletMode(connect(env), identity, customer[1], request));
           const wallet = await requireWalletOwner(identity, customer[1], connect(env));
           return success(ownedWalletSummary(wallet));
         }
@@ -105,7 +107,7 @@ export function createApi(verify = verifyFirebaseToken, connect = firestore) {
     } catch (error) {
       if (error instanceof BackendUnavailable) {
         const endpoint = activation ? '/api/wallets/:id/activation' : card ? `/api/cards/:id${card[2] ?? ''}`
-          : customer?.[1] ? '/api/me/wallets/:id' : wallet && !generate
+          : customer?.[1] ? `/api/me/wallets/:id${customer[2] ?? ''}` : wallet && !generate
           ? `/api/admin/wallets/:id${wallet[2] ? `/${wallet[2]}` : ''}` : path;
         console.warn('savi.backend_unavailable', { endpoint, ...error.diagnostic });
         return failure('UNAVAILABLE');

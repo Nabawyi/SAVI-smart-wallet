@@ -4,6 +4,7 @@ import { Link } from 'react-router';
 import type { OwnedWallet, OwnedWalletPage } from '../../shared/wallets';
 import { myWallets } from '../auth/apiClient';
 import { cardUrl } from '../config/qr';
+import { WalletModeControl } from '../dashboard/WalletModeControl';
 
 export function WalletFacts({ wallet }: { wallet: OwnedWallet }) {
   const { t, i18n } = useTranslation();
@@ -17,7 +18,7 @@ export function WalletFacts({ wallet }: { wallet: OwnedWallet }) {
   </dl>;
 }
 
-export function WalletCards({ wallets }: { wallets: OwnedWallet[] }) {
+export function WalletCards({ wallets, onChange }: { wallets: OwnedWallet[]; onChange?: (wallet: OwnedWallet) => void }) {
   const { t } = useTranslation();
   if (!wallets.length) return <p>{t('wallets.empty')}</p>;
   return <ul className="customer-wallet-list">
@@ -29,6 +30,7 @@ export function WalletCards({ wallets }: { wallets: OwnedWallet[] }) {
           <bdi dir="ltr">{wallet.publicId}</bdi>
         </div>
         <WalletFacts wallet={wallet} />
+        {onChange && <WalletModeControl wallet={wallet} onChange={onChange} />}
         {url && <bdi className="customer-url" dir="ltr">{url}</bdi>}
         <div className="customer-actions">
           <Link className="text-link" to={`/dashboard/wallets/${wallet.publicId}`}>{t('dashboard.walletDetails')}</Link>
@@ -77,7 +79,10 @@ export function MyWallets({ hideTitle = false }: { hideTitle?: boolean }) {
       {!hideTitle && <h2 id="my-wallets-title">{t('wallets.title')}</h2>}
       {result && <>
         <p>{t('wallets.total', { total: new Intl.NumberFormat(language).format(result.total) })}</p>
-        <WalletCards wallets={result.wallets} />
+        <WalletCards wallets={result.wallets} onChange={(updated) => {
+          setResult((current) => current && { ...current, wallets: current.wallets.map((wallet) =>
+            wallet.publicId === updated.publicId ? updated : wallet) });
+        }} />
       </>}
       {loading && <p role="status">{t('auth.working')}</p>}
       {failed && <p className="notice" role="alert">{t('wallets.failed')}</p>}

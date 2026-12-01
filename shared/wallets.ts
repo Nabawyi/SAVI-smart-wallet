@@ -1,3 +1,5 @@
+import type { PersonalProfile, RecoveryProfile } from './profile';
+
 export const walletIdPattern = /^[A-Za-z0-9_-]{21}[AQgw]$/;
 export const activationPinPattern = /^[0-9]{8}$/;
 export const generationChunkSize = 5;
@@ -5,6 +7,12 @@ export const generationBatchSize = 100;
 
 export type PinStatus = 'notIssued' | 'issued' | 'consumed';
 export type CardState = 'unactivated' | 'disabled' | 'activated';
+export type WalletMode = 'personal' | 'lost';
+export type PublicCard =
+  | { state: Exclude<CardState, 'activated'> }
+  | { state: 'activated'; mode?: undefined }
+  | { state: 'activated'; mode: 'personal'; profile: Partial<PersonalProfile> }
+  | { state: 'activated'; mode: 'lost'; profile?: Partial<RecoveryProfile> };
 export const activationStates = ['ready', 'pendingPin', 'unavailable', 'disabled', 'claimed', 'missing', 'activated'] as const;
 export type ActivationState = typeof activationStates[number];
 
@@ -12,7 +20,9 @@ export type OwnedWallet = {
   publicId: string;
   activatedAt: string | null;
   isEnabled: boolean;
-  mode: 'personal' | 'lost';
+  mode: WalletMode;
+  modeVersion: number;
+  profilePublished: boolean;
 };
 export type OwnedWalletPage = { wallets: OwnedWallet[]; total?: number; nextCursor: string | null };
 
@@ -29,5 +39,5 @@ export interface AdminWallet {
   pinVersion: number;
 }
 
-export type WalletStats = Record<'total' | 'activated' | 'unactivated' | 'lost' | 'disabled' | 'pinsIssued', number>;
+export type WalletStats = Record<'total' | 'activated' | 'unactivated' | 'personal' | 'lost' | 'disabled' | 'pinsIssued', number>;
 export type WalletPage = { wallets: AdminWallet[]; nextCursor: string | null };

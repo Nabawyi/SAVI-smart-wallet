@@ -7,7 +7,7 @@ import { adminRequest, ApiClientError } from '../auth/apiClient';
 import { cardUrl, qrEnvironment, walletLookup } from '../config/qr';
 import { AdminStatus, CopyButton, Modal, QrPreview, useAdminResource, WalletTable } from './ui';
 
-const metrics: (keyof WalletStats)[] = ['total', 'activated', 'unactivated', 'lost', 'disabled', 'pinsIssued'];
+const metrics: (keyof WalletStats)[] = ['total', 'activated', 'unactivated', 'personal', 'lost', 'disabled', 'pinsIssued'];
 
 export function AdminOverviewPage() {
   const { t, i18n } = useTranslation();
@@ -22,7 +22,7 @@ export function AdminOverviewPage() {
     {stats.data ? <div className="admin-metrics">
       {metrics.map((metric) => <article className="admin-panel admin-metric" key={metric}>
         <h2>{t(`admin.metrics.${metric}`)}</h2>
-        <strong>{format.format(stats.data![metric])}</strong>
+        <strong>{format.format(metric === 'personal' ? stats.data!.personal ?? Math.max(0, stats.data!.total - stats.data!.lost) : stats.data![metric])}</strong>
         <p>{t(`admin.metricDefinitions.${metric}`)}</p>
       </article>)}
     </div> : <AdminStatus error={stats.error} retry={stats.refresh} />}

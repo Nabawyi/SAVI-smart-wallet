@@ -118,7 +118,7 @@ TypeScript, both builds, 22 browser and Worker tests, seven emulator tests, and 
 
 ### Phase 5 remote validation
 
-On 2026-12-01, the founder authorized deployment and live validation on [savi-dev.savi-smart-platform.workers.dev](https://savi-dev.savi-smart-platform.workers.dev). The corrected Worker version `d83b2fd5-5a99-4ea0-9bda-d95304195542` serves 100% of traffic on Workers Free with the existing Firebase Spark project. Phase 4 version `a402f752-f97a-4ca9-8c8e-4f9c024103e6` remains available for rollback. Live owner list, cursor, and aggregation queries passed with the existing indexes and restrictive rules.
+On 2026-12-01, the founder authorized deployment and live validation on [savi-dev.savi-smart-platform.workers.dev](https://savi-dev.savi-smart-platform.workers.dev). The corrected Worker version `d83b2fd5-5a99-4ea0-9bda-d95304195542` served 100% of Phase 5 traffic on Workers Free with the existing Firebase Spark project. Phase 4 version `a402f752-f97a-4ca9-8c8e-4f9c024103e6` was recorded as the Phase 5 rollback version. Live owner list, cursor, and aggregation queries passed with the existing indexes and restrictive rules.
 
 The initial release returned 503 when PIN regeneration lost a race to activation. Live Firestore diagnostics identified an array-wrapped `ABORTED` during the streaming read. The client now applies its existing bounded retry to that response. Three forced live aborts exhausted the retry limit and left the test wallet unchanged. On the corrected deployment activation won the race, regeneration returned 409, and the wallet retained one owner and one PIN consumption.
 
@@ -140,4 +140,22 @@ The Worker reuses `users/{uid}` and creates the record on the first eligible sav
 
 On 2026-12-01, TypeScript, both frontend builds, 25 browser and Worker tests, all 18 Firebase emulator tests, nine local workerd checks, and the Wrangler dry run passed. The build scan found zero credential or private artifact matches across 91 files. Emulator assertions covered cross-account denial, stale saves, overlapping section edits, persistent limits, and wallet ownership. The [Phase 6 dashboard guide](docs/phase-6-customer-dashboard.md) records the API, data model, privacy rules, and local validation.
 
-Phase 6 requires founder approval to deploy to `savi-dev` and run isolated live profile checks. No new index is currently identified. Confirm live query compatibility and measure actual Cloudflare CPU and wall time during approved validation. Any live index change and the start of Phase 7 require separate approval. Full CSP enforcement, Firebase ID token revocation and disabled-account validation, and the account data-removal procedure remain mandatory before production.
+### Phase 6 remote validation
+
+The founder approved development deployment and isolated live validation. Phase 6 Worker version `1a53c933-b436-4c5c-9b83-4b10962681b3` serves 100% of traffic on `savi-dev`. The Phase 5 version remains available for rollback. The four encrypted bindings were verified before and after deployment. The live preflight confirmed existing Firestore query support, including the enabled-wallet aggregation at the total count's snapshot. [Phase 6 remote validation](docs/phase-6-remote-validation.md)
+
+Live validation passed all seven protected routes, English and Arabic layouts at 320 px, QR decoding and copy, administrator and activation regressions, profile privacy, and cursor pagination across 13 isolated wallets. Same-section saves returned 200 and 409, and independent concurrent edits both committed. A fresh sign-in preserved the 12-save rate limit. The runner deleted its profile, wallets, PIN records, receipts, counters, and temporary Auth account. Follow-up reads verified all 58 tracked Firestore paths absent.
+
+Cloudflare retained 165 observations with an estimated 174 invocations and reported zero resource-limit failures, HTTP 5xx responses, or disconnects. The populated dashboard overview had 3.934 ms median CPU, 5.545 ms P95 CPU, and 892.730 ms median wall time. Some observations exceeded the 10 ms Workers Free CPU budget, with a 12.795 ms peak in a mixed concurrency window. Phase 6 remote development validation passed with this headroom risk documented.
+
+Full CSP enforcement, Firebase ID token revocation and disabled-account validation, and the account data-removal procedure remain mandatory before production.
+
+## Phase 7 · Public card modes
+
+The founder approved local implementation. The permanent QR address now supports public Personal Mode and Lost Mode in the local build. An activated wallet shows only the section its verified owner publishes for that wallet. Existing private profiles use branded fallbacks until confirmed. The owner can independently switch modes or hide public details, and administrative disabling takes precedence.
+
+Lost Mode shows configured recovery actions and an optional owner-provided reward. The visitor can request one location and review the coordinates in a browser-only WhatsApp draft. Phase 7 adds no scan writes. The Worker uses one wallet read and, for published cards, one masked profile read. [Phase 7 public modes guide](docs/phase-7-public-modes.md)
+
+On 2026-12-01, local validation passed TypeScript, both builds, 28 browser and Worker tests, 20 Firebase emulator tests, eight compiled API route checks, and the workerd public HTML check. The Wrangler dry run passed and the scan of 91 output files found zero credential or private artifact matches. Emulator tests confirmed owner-only changes, stale-version rejection, disabling precedence, independent modes, and mode-specific disclosure.
+
+The Phase 6 release remains active on `savi-dev`. The proposed publication mechanism and any existing profile data disclosure require founder approval before Phase 7 remote work. Development deployment, isolated live records, and any index changes also require approval. Phase 8 awaits separate founder approval.

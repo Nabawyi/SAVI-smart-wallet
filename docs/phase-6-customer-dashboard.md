@@ -1,6 +1,6 @@
 # Phase 6 customer dashboard
 
-Phase 6 adds a private dashboard for verified Firebase accounts. It uses the existing Worker, Firebase Auth, and Firestore REST client. The public card still returns the Phase 5 wallet state. Local verification uses Chromium, workerd, and Firebase Auth and Firestore emulators under `demo-savi`. The development site continues to run Phase 5.
+Phase 6 adds a private dashboard for verified Firebase accounts. It uses the existing Worker, Firebase Auth, and Firestore REST client. The Phase 6 release returns wallet state on public card requests. Local verification uses Chromium, workerd, and Firebase Auth and Firestore emulators under `demo-savi`. The founder authorized deploying Phase 6 and validating it with isolated data on the development site. [Remote validation](phase-6-remote-validation.md)
 
 ## Customer routes
 
@@ -55,7 +55,7 @@ Both types of save use the same account-scoped transaction to read the current p
 
 The personal preview displays saved initials, name, title, bio, contacts, website, and social links when present. The recovery preview displays a generic lost-wallet heading and only the saved recovery phone, WhatsApp, and optional reward. Both previews require a verified account and use its own profile.
 
-Phase 7 will need separate public projections. Personal Mode may expose only the fields shown in the personal preview. Lost Mode may expose only the generic recovery view and its three optional fields. Each projection must exclude account UID, Firebase email and provider metadata, internal timestamps and versions, administrator fields, PIN data, rate limits, and fields belonging to the other mode. Resolve the profile through the wallet's authoritative owner and check lifecycle and administrative availability before exposing either projection. Mode switches require owner authorization and must preserve each wallet's permanent QR address. [Approved specification](../PROJECT_SPEC.md)
+The Phase 7 local build adds mode controls on My Wallets and the individual wallet details page. The owner confirms disclosure for a wallet and mode and can hide it again. Publishing makes only that mode's saved fields accessible through the permanent QR link, including later changes to the shared section. The dashboard previews are still private. [Phase 7 publication and mode switching](phase-7-public-modes.md)
 
 Full CSP enforcement, Firebase ID token revocation and disabled-account validation, and the account data-removal process are mandatory before production. [Backend security](phase-3-security.md#customer-profile-privacy)
 
@@ -63,7 +63,7 @@ Full CSP enforcement, Firebase ID token revocation and disabled-account validati
 
 With warm OAuth credentials, a profile read makes two Firestore requests in parallel. An empty overview makes two requests. A nonempty overview makes four, including a count of enabled wallets and a bounded wallet preview pinned to the total count's Firestore snapshot. The first wallet-list page uses an aggregate count and reads at most 13 documents including lookahead. Later pages skip the count. A conflict-free save makes one eligibility query, one transaction start, one batched read, and one commit. The dashboard routes and QR renderer load on demand. [Firestore aggregation API](https://firebase.google.com/docs/firestore/reference/rest/v1/projects.databases.documents/runAggregationQuery)
 
-Phase 6 adds no index definitions. The new enabled-wallet count filters `ownerUid`, `lifecycleStatus`, and `isEnabled` with equality conditions. Based on Firestore's documented index merging, the existing default indexes are expected to support it. Confirm the query with approved isolated live records, since the emulator results do not establish live index readiness. [Firestore index merging](https://firebase.google.com/docs/firestore/query-data/index-overview#use_index_merging)
+The enabled-wallet count filters `ownerUid`, `lifecycleStatus`, and `isEnabled` with equality conditions. The existing indexes supported the count, matching-snapshot reads, and cursor pagination in the approved development project. [Firestore index merging](https://firebase.google.com/docs/firestore/query-data/index-overview#use_index_merging), [Live verification](phase-6-remote-validation.md#live-validation)
 
 ## Local validation and release status
 
@@ -73,9 +73,9 @@ The final Firebase Auth and Firestore emulator run passed all 18 tests in 51.1 s
 
 Uncontrolled emulator races sometimes returned HTTP 409. The integration suite controls the point where overlapping requests read Firestore. It checks same-section conflict, independent-section saves, and Phase 5 replay and lockout against actual emulator records. The shared client retains its three-attempt retry bound. Live contention and its rate remain part of remote validation.
 
-Phase 5's corrected remote release and founder acceptance closed its outstanding technical checks. The 11.938 ms successful setup invocation remains documented as a Workers Free headroom risk. Phase 6 CPU and wall time have no live measurements yet. Collect actual Cloudflare telemetry for the private profile read, overview, and both saves during approved remote validation. [Phase 5 remote results](phase-5-remote-validation.md)
+Phase 5's corrected remote release and founder acceptance closed its outstanding technical checks. Phase 6 live validation passed all seven protected dashboard routes, isolated Firestore profile workflows, and authorization and privacy checks. Cloudflare measured a 3.934 ms median CPU and 892.730 ms median wall time for the populated overview. All retained observations completed without resource-limit failures. A mixed concurrency window peaked at 12.795 ms CPU, which limits Workers Free headroom. [Phase 5 remote results](phase-5-remote-validation.md), [Phase 6 measurements](phase-6-remote-validation.md#cloudflare-measurements)
 
-The founder must approve a Phase 6 development deployment and the creation or modification of isolated live profile records. Applying any new live index also requires approval. Complete the live query, authorization, privacy, and performance checks before Phase 6 remote acceptance. Beginning Phase 7 requires separate founder approval.
+The approved Phase 6 release is active on `savi-dev` with the Phase 5 rollback version available. All run-created Firestore paths were verified absent after cleanup. The founder approved local Phase 7 work. Remote deployment and any new index still require approval. [Deployment and cleanup](phase-6-remote-validation.md)
 
 ## Implementation files
 

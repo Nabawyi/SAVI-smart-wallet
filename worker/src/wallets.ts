@@ -1,9 +1,10 @@
 import { generationChunkSize } from '../../shared/wallets';
-import type { AdminWallet, CardState, WalletPage, WalletStats } from '../../shared/wallets';
+import type { AdminWallet, PublicCard, WalletPage, WalletStats } from '../../shared/wallets';
 import { FirestoreError } from './firebase/client';
 import type { Firestore, WalletCursor, WalletFilter, Write } from './firebase/client';
 import type { WalletDocument, WalletGenerationDocument } from './firebase/models';
 import { ApiError, success } from './http';
+import { parsePersonal, parseRecovery } from './profile';
 import { createPinSecurity, generatePin, generateWalletId } from './security/pins';
 import { boundedInteger, boundedString, exactObject, invalid, readJson, walletIdentifier, walletLifecycle, walletMode } from './validation';
 
@@ -22,12 +23,23 @@ async function findWallet(db: Pick<Firestore, 'read'>, id: string) {
   return wallet;
 }
 
-export async function publicCard(db: Pick<Firestore, 'read'>, id: string) {
+function omitEmptyFields<T extends Record<string, string | unknown[]>>(profile: T): Partial<T> {
+  return Object.fromEntries(Object.entries(profile).filter(([, value]) => value.length > 0)) as Partial<T>;
+}
+
+export async function publicCard(db: Pick<Firestore, 'read' | 'readPublicProfile'>, id: string) {
   const wallet = await findWallet(db, id);
-  const state: CardState = wallet.isEnabled === true
-    ? wallet.lifecycleStatus === 'unactivated' ? 'unactivated' : 'activated'
-    : 'disabled';
-  return success({ state });
+  if (wallet.isEnabled !== true) return success({ state: 'disabled' });
+  if (wallet.lifecycleStatus === 'unactivated') return success({ state: 'unactivated' });
+  if (wallet.lifecycleStatus !== 'activated') throw new ApiError('NOT_FOUND');
+  const mode = wallet.mode === 'lost' ? 'lost' : 'personal';
+  const fallback: PublicCard = mode === 'lost' ? { state: 'activated', mode } : { state: 'activated' };
+  if (!wallet.ownerUid || wallet.mode !== mode || wallet.publishedMode !== mode) return success(fallback);
+  const doc = await db.readPublicProfile(wallet.ownerUid, mode === 'lost' ? 'recovery' : 'personal');
+  if (!doc || doc.uid !== wallet.ownerUid) return success(fallback);
+  return success(mode === 'lost'
+    ? { state: 'activated', mode, profile: omitEmptyFields(parseRecovery(doc, true)) }
+    : { state: 'activated', mode, profile: omitEmptyFields(parsePersonal(doc, true)) });
 }
 
 export async function walletStats(db: Firestore): Promise<WalletStats> {
@@ -39,7 +51,7 @@ export async function walletStats(db: Firestore): Promise<WalletStats> {
     db.countWallets({ field: 'isEnabled', value: false }),
     db.countWallets({ field: 'pinStatus', value: 'issued' }),
   ]);
-  return { total, activated, unactivated, lost, disabled, pinsIssued };
+  return { total, activated, unactivated, personal: Math.max(0, total - lost), lost, disabled, pinsIssued };
 }
 
 function readCursor(input: string): WalletCursor {

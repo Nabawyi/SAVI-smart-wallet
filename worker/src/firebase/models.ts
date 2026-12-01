@@ -1,4 +1,5 @@
 import type { Platform } from '../../../shared/profile';
+import type { WalletMode } from '../../../shared/wallets';
 
 export type FirestoreTimestamp = string;
 
@@ -30,7 +31,9 @@ export interface WalletDocument {
   ownerUid: string | null;
   lifecycleStatus: 'unactivated' | 'activated';
   isEnabled: boolean;
-  mode: 'personal' | 'lost';
+  mode: WalletMode;
+  publishedMode?: WalletMode | null;
+  modeVersion?: number;
   batchId: string | null;
   batchLabel?: string;
   pinStatus?: 'notIssued' | 'issued' | 'consumed';

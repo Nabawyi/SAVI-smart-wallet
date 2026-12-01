@@ -142,3 +142,154 @@ test('the Worker scaffold returns a JSON 404 with caching disabled', async () =>
   expect(response.headers.get('Cache-Control')).toBe('no-store');
   await expect(response.json()).resolves.toMatchObject({ success: false, error: { code: 'NOT_FOUND' } });
 });
+
+test('Phase 7 renders anonymous public modes, safe contact links, and updated states at the same QR address', async ({ page }) => {
+  const id = 'AAAAAAAAAAAAAAAAAAAAAA';
+  const personal = '<img src=x onerror=alert(1)>';
+  let data: object | null = { state: 'activated', mode: 'personal', profile: {
+    fullName: 'Fictional visitor fixture', bio: personal, phone: '+12025550100', whatsapp: '+12025550101',
+    publicEmail: 'public-fixture@example.test', website: 'https://example.test/profile',
+    socialLinks: [
+      { platform: 'instagram', label: 'Fixture social', url: 'https://www.instagram.com/fixture' },
+      { platform: 'custom', label: 'Rejected unsafe entry', url: 'javascript:alert(1)' },
+    ],
+  } };
+  await page.route('**/api/cards/' + id, async (route) => {
+    expect(route.request().headers().authorization).toBeUndefined();
+    await route.fulfill(data ? { headers: { 'Cache-Control': 'no-store' }, json: { success: true, data } }
+      : { status: 404, json: { success: false, error: { code: 'NOT_FOUND' } } });
+  });
+  await page.setViewportSize({ width: 320, height: 720 });
+  const main = page.getByRole('main');
+  await page.goto('/c/' + id);
+  await expect(main.getByText(personal, { exact: true })).toBeVisible();
+  expect(await main.locator('img').count()).toBe(0);
+  await expect(main.getByRole('link', { name: en.dashboard.call })).toHaveAttribute('href', 'tel:+12025550100');
+  await expect(main.getByRole('link', { name: en.dashboard.message })).toHaveAttribute('href', 'https://wa.me/12025550101');
+  await expect(main.getByRole('link', { name: en.dashboard.emailAction })).toHaveAttribute('href', 'mailto:public-fixture@example.test');
+  await expect(main.getByRole('link', { name: en.dashboard.fields.website })).toHaveAttribute('href', 'https://example.test/profile');
+  await expect(main.getByRole('link', { name: 'Fixture social' })).toHaveAttribute('rel', 'noopener noreferrer');
+  await expect(main.getByText('Rejected unsafe entry')).toHaveCount(0);
+  await expect(main.getByRole('button', { name: en.card.shareLocation })).toHaveCount(0);
+  await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', 'noindex, nofollow');
+
+  data = { state: 'activated', mode: 'lost', profile: { recoveryPhone: '+12025550102', recoveryWhatsapp: '+12025550103', rewardMessage: 'Fictional reward' } };
+  await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })));
+  await expect(main.getByRole('heading', { name: en.publicModes.foundHeading })).toBeVisible();
+  await expect(main.getByText(personal, { exact: true })).toHaveCount(0);
+  await expect(main.getByText(en.publicModes.rewardNotice)).toBeVisible();
+  const chat = main.getByRole('link', { name: en.dashboard.message, exact: true });
+  const url = new URL((await chat.getAttribute('href'))!);
+  expect(url.pathname).toBe('/12025550103');
+  expect(url.searchParams.get('text')).toBe(en.publicModes.whatsappMessage);
+  await expect(main.getByRole('link', { name: en.dashboard.call })).toHaveAttribute('href', 'tel:+12025550102');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  await page.getByRole('combobox', { name: en.common.language }).selectOption('ar');
+  await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
+  await expect(main.getByRole('heading', { name: ar.publicModes.foundHeading })).toBeVisible();
+  expect(new URL((await main.getByRole('link', { name: ar.dashboard.message, exact: true }).getAttribute('href'))!).searchParams.get('text')).toBe(ar.publicModes.whatsappMessage);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+
+  data = { state: 'activated', mode: 'lost' };
+  await page.reload();
+  await expect(main.getByText(ar.publicModes.recoveryFallback)).toBeVisible();
+  await expect(main.getByRole('button', { name: ar.card.shareLocation })).toHaveCount(0);
+  await expect(main.getByText('Fictional reward')).toHaveCount(0);
+  data = { state: 'activated' };
+  await page.reload();
+  await expect(main.getByText(ar.publicModes.personalFallback)).toBeVisible();
+  data = { state: 'disabled' };
+  await page.reload();
+  await expect(main.getByRole('heading', { name: ar.card.disabledTitle })).toBeVisible();
+  await expect(main.getByRole('link', { name: ar.dashboard.call })).toHaveCount(0);
+  data = { state: 'unactivated' };
+  await page.reload();
+  await expect(main.getByRole('heading', { name: ar.card.welcomeTitle })).toBeVisible();
+  data = null;
+  await page.reload();
+  await expect(main.getByRole('heading', { name: ar.card.invalidTitle })).toBeVisible();
+  expect(new URL(page.url()).pathname).toBe('/c/' + id);
+});
+
+test('Phase 7 asks once for a location and keeps the draft local until the visitor opens WhatsApp', async ({ page, context }) => {
+  const id = 'AAAAAAAAAAAAAAAAAAAAAA';
+  await context.setGeolocation({ latitude: 12.34567, longitude: -23.45678 });
+  await context.grantPermissions(['geolocation']);
+  await page.addInitScript(() => {
+    const getOnce = navigator.geolocation.getCurrentPosition.bind(navigator.geolocation);
+    navigator.geolocation.getCurrentPosition = (...args) => {
+      const storage = document.documentElement.dataset;
+      storage.geoOnce = String(Number(storage.geoOnce ?? '0') + 1);
+      getOnce(...args);
+    };
+    navigator.geolocation.watchPosition = () => {
+      document.documentElement.dataset.geoWatch = 'true';
+      return 1;
+    };
+  });
+  await page.route('**/api/cards/' + id, (route) => route.fulfill({ json: { success: true, data: {
+    state: 'activated', mode: 'lost', profile: { recoveryPhone: '+12025550102', recoveryWhatsapp: '+12025550103' },
+  } } }));
+  const requests: string[] = [];
+  page.on('request', (request) => requests.push(request.url() + (request.postData() ?? '')));
+  await page.goto('/c/' + id);
+  const main = page.getByRole('main');
+  await main.getByRole('button', { name: en.card.shareLocation }).click();
+  await expect(main.getByText(en.publicModes.locationConsent)).toBeVisible();
+  await expect(page.locator('html')).not.toHaveAttribute('data-geo-once');
+  await main.getByRole('button', { name: en.publicModes.useLocation }).click();
+  const review = main.getByRole('link', { name: en.publicModes.openWhatsapp });
+  const map = 'https://www.google.com/maps?q=12.34567,-23.45678';
+  await expect(main.getByText(map, { exact: false })).toBeVisible();
+  const draft = new URL((await review.getAttribute('href'))!);
+  expect(draft.origin).toBe('https://wa.me');
+  expect(draft.pathname).toBe('/12025550103');
+  expect(draft.searchParams.get('text')).toBe(en.publicModes.locationMessage + '\n\n' + map);
+  await expect(review).toHaveAttribute('rel', 'noopener noreferrer');
+  await expect(page.locator('html')).toHaveAttribute('data-geo-once', '1');
+  await expect(page.locator('html')).not.toHaveAttribute('data-geo-watch');
+  expect(requests.some((url) => /12\.34567|23\.45678|^https:\/\/wa\.me/.test(url))).toBe(false);
+  expect(await page.evaluate(() => JSON.stringify({ localStorage, sessionStorage }))).not.toMatch(/12\.34567|23\.45678/);
+  await main.getByRole('button', { name: en.publicModes.cancelLocation }).click();
+  await expect(review).toHaveCount(0);
+  await expect(main.getByRole('button', { name: en.card.shareLocation })).toBeFocused();
+  await page.reload();
+  await expect(main.getByRole('button', { name: en.card.shareLocation })).toBeVisible();
+  await expect(review).toHaveCount(0);
+});
+
+test('Phase 7 preserves manual recovery when geolocation fails or WhatsApp is unavailable', async ({ page }) => {
+  const id = 'AAAAAAAAAAAAAAAAAAAAAA';
+  let whatsapp: string | undefined = '+12025550103';
+  await page.route('**/api/cards/' + id, (route) => route.fulfill({ json: { success: true, data: {
+    state: 'activated', mode: 'lost', profile: { recoveryPhone: '+12025550102', recoveryWhatsapp: whatsapp },
+  } } }));
+  await page.goto('/c/' + id);
+  const main = page.getByRole('main');
+  for (const [variant, feedback] of [
+    ['1', en.publicModes.locationDenied], ['2', en.publicModes.locationUnavailable], ['3', en.publicModes.locationTimeout],
+    ['bad', en.publicModes.locationUnavailable], ['unsupported', en.publicModes.locationUnsupported], ['insecure', en.publicModes.locationInsecure],
+  ] as const) {
+    await page.evaluate((kind) => {
+      Object.defineProperty(window, 'isSecureContext', { configurable: true, value: kind !== 'insecure' });
+      Object.defineProperty(navigator, 'geolocation', { configurable: true, value: kind === 'unsupported' ? undefined : {
+        getCurrentPosition: (success: PositionCallback, failure: PositionErrorCallback) => {
+          if (kind === 'bad') success({ coords: { latitude: 91, longitude: Infinity } } as GeolocationPosition);
+          else failure({ code: Number(kind) } as GeolocationPositionError);
+        },
+      } });
+    }, variant);
+    await main.getByRole('button', { name: en.card.shareLocation }).click();
+    await main.getByRole('button', { name: en.publicModes.useLocation }).click();
+    await expect(main.getByRole('alert')).toHaveText(feedback);
+    await expect(main.getByRole('link', { name: en.dashboard.call })).toBeVisible();
+    await expect(main.getByRole('link', { name: en.dashboard.message })).toBeVisible();
+    await expect(main.getByRole('link', { name: en.publicModes.openWhatsapp })).toHaveCount(0);
+    await main.getByRole('button', { name: en.publicModes.cancelLocation }).click();
+  }
+  whatsapp = undefined;
+  await page.reload();
+  await expect(main.getByText(en.publicModes.locationNeedsWhatsapp)).toBeVisible();
+  await expect(main.getByRole('button', { name: en.card.shareLocation })).toHaveCount(0);
+  await expect(main.getByRole('link', { name: en.dashboard.call })).toBeVisible();
+});
