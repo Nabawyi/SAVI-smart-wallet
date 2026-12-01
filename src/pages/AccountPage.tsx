@@ -10,12 +10,14 @@ import { useAuthTask } from '../auth/useAuthTask';
 import { markVerificationSent, resendSeconds } from '../auth/verificationCooldown';
 import { PagePanel } from '../components/PagePanel';
 import { firebaseAuth, usesAuthEmulator } from '../config/firebase';
+import { MyWallets } from './MyWallets';
 
-export function RequireAuth({ verified = false, destination }: { verified?: boolean; destination?: string }) {
+export function RequireAuth({ verified = false, destination }: { verified?: boolean; destination?: string | 'current' }) {
   const { t } = useTranslation();
   const session = useAuth();
   const [params] = useSearchParams();
-  const query = nextQuery(destination ?? params.get('next'));
+  const { pathname } = useLocation();
+  const query = nextQuery(destination === 'current' ? pathname : destination ?? params.get('next'));
   if (session.loading) return <PagePanel title={t('auth.working')} />;
   if (!session.user) return <Navigate to={`/login${query}`} replace />;
   if (verified && !session.verified) return <Navigate to={`/verify-email${query}`} replace />;
@@ -46,9 +48,10 @@ export function AccountPage({ verify = false }: { verify?: boolean }) {
 
   if (verify && verified) return <Navigate to={authDestination(next)} replace />;
 
+  const accountDescription = user?.displayName ? t('wallets.greeting', { name: user.displayName }) : t('auth.accountDescription');
   return (
     <PagePanel icon={verify ? MailCheck : UserRound} title={t(verify ? 'auth.verifyTitle' : 'auth.accountTitle')}
-      description={t(verify ? 'auth.verifyDescription' : 'auth.accountDescription')}>
+      description={verify ? t('auth.verifyDescription') : accountDescription}>
       {user?.email && <p><bdi>{user.email}</bdi></p>}
       {verify && usesAuthEmulator && <p className="notice">{t('auth.emulatorNotice')}</p>}
       {verify && status?.emailSent !== undefined && !task.feedback && !task.pending && (
@@ -78,6 +81,7 @@ export function AccountPage({ verify = false }: { verify?: boolean }) {
             }}>{coolingDown ? t('auth.resendCooldown', { seconds }) : t('auth.resendVerification')}</button>
         </div>
       )}
+      {!verify && user && verified && <MyWallets key={user.uid} />}
       <button type="button" className="button button-outline" disabled={task.pending}
         onClick={() => { if (firebaseAuth) void task.run(() => signOut(firebaseAuth!)); }}>{t('auth.logout')}</button>
       {!verify && <Link to="/" className="text-link">{t('common.backHome')}</Link>}

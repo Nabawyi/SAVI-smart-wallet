@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 import ar from '../src/locales/ar.json' with { type: 'json' };
 import en from '../src/locales/en.json' with { type: 'json' };
 import worker from '../worker/src/index';
+import { cardUrl, qrEnvironment, walletLookup } from '../src/config/qr';
 
 function translationKeys(value: Record<string, unknown>, parent = ''): string[] {
   return Object.entries(value).flatMap(([key, entry]) => {
@@ -12,6 +13,22 @@ function translationKeys(value: Record<string, unknown>, parent = ''): string[] 
 
 test('English and Arabic contain the same translations', () => {
   expect(translationKeys(ar).sort()).toEqual(translationKeys(en).sort());
+});
+
+test('QR links are limited to the approved development, loopback, and verified production origins', () => {
+  const dev = 'https://savi-dev.savi-smart-platform.workers.dev';
+  const local = 'http://127.0.0.1:8787';
+  const future = 'https://id.mysavi.net';
+  const id = 'AAAAAAAAAAAAAAAAAAAAAA';
+  expect(cardUrl(id, qrEnvironment(dev, { MODE: 'savi-dev' }))).toBe(`${dev}/c/${id}`);
+  expect(cardUrl(id, qrEnvironment(local, { MODE: 'development' }))).toBe(`${local}/c/${id}`);
+  expect(cardUrl(id, qrEnvironment(future, { MODE: 'production' }))).toBeNull();
+  expect(cardUrl(id, qrEnvironment(future, { MODE: 'production', VITE_QR_PRODUCTION_VERIFIED: 'true' }))).toBe(`${future}/c/${id}`);
+  expect(cardUrl(id, qrEnvironment('https://example.test', { MODE: 'savi-dev' }))).toBeNull();
+  expect(cardUrl(id, qrEnvironment(dev, { MODE: 'savi-dev', VITE_QR_DEVELOPMENT_BASE_URL: future }))).toBeNull();
+  expect(walletLookup(`${dev}/c/${id}`)).toBe(id);
+  expect(walletLookup(`https://id.mysavi.net.example.test/c/${id}`)).toBeNull();
+  expect(walletLookup(`https://id.mysavi.net@evil.example/c/${id}`)).toBeNull();
 });
 
 test('homepage navigation, image and FAQ work', async ({ page }) => {

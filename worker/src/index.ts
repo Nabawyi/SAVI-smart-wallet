@@ -1,4 +1,6 @@
-import { isAdmin, requireAdmin, requireAuth } from './authorization';
+import { isAdmin, requireAdmin, requireAuth, requireVerifiedEmail, requireWalletOwner } from './authorization';
+import { activateWallet, activationStatus } from './activation';
+import { ownedWallets, ownedWalletSummary } from './ownedWallets';
 import { serviceAccount } from './env';
 import type { Env } from './env';
 import { createFirestore, FirestoreError } from './firebase/client';
@@ -7,6 +9,9 @@ import { firestoreTokenProvider } from './firebase/serviceAccount';
 import { verifyFirebaseToken } from './firebase/token';
 import { ApiError, failure, success } from './http';
 import { BackendUnavailable } from './backendDiagnostics';
+import { walletIdPattern } from '../../shared/wallets';
+import { generateWallets, issueWalletPin, publicCard, setAvailability, walletDetails, walletList, walletStats } from './wallets';
+import { boundedInteger, exactObject, invalid, readJson, walletIdentifier } from './validation';
 
 let connection: { config: ReturnType<typeof serviceAccount>; db: Firestore } | undefined;
 
@@ -19,25 +24,77 @@ function firestore(env: Env) {
   return connection.db;
 }
 
-export function createApi(verify = verifyFirebaseToken, connect: (env: Env) => Pick<Firestore, 'read'> = firestore) {
+export function createApi(verify = verifyFirebaseToken, connect = firestore) {
   return async function route(request: Request, env: Env = {}) {
-    const path = new URL(request.url).pathname;
-    if (path !== '/api/health' && path !== '/api/me' && path !== '/api/admin/health') return failure('NOT_FOUND');
-    if (request.method !== 'GET') return failure('METHOD_NOT_ALLOWED');
-    if (path === '/api/health') return success({ status: 'ok' });
+    const { pathname: path, searchParams } = new URL(request.url);
+    const wallet = /^\/api\/admin\/wallets\/([^/]+)(?:\/(generate-pin|regenerate-pin|availability))?$/.exec(path);
+    const activation = /^\/api\/wallets\/([^/]+)\/activation$/.exec(path);
+    const card = /^\/api\/cards\/([^/]+)(\/activate)?$/.exec(path);
+    const customer = /^\/api\/me\/wallets(?:\/([^/]+))?$/.exec(path);
+    const generate = path === '/api/admin/wallets/generate';
+    const admin = wallet || ['/api/admin/health', '/api/admin/stats', '/api/admin/wallets'].includes(path);
+    if (!admin && !card && !activation && !customer && path !== '/api/health' && path !== '/api/me') return failure('NOT_FOUND');
+    const method = wallet?.[2] === 'availability' ? 'PATCH' : generate || wallet?.[2] || card?.[2] ? 'POST' : 'GET';
+    if (request.method !== method) return failure('METHOD_NOT_ALLOWED', { allowedMethod: method });
 
     try {
+      if (card && !card[2]) {
+        if (!walletIdPattern.test(card[1]!)) return failure('NOT_FOUND');
+        return await publicCard(connect(env), card[1]!);
+      }
+      if (path === '/api/health') return success({ status: 'ok' });
       const identity = await requireAuth(request, env.FIREBASE_PROJECT_ID, verify);
-      if (path === '/api/admin/health') {
+      if (activation || card) {
+        requireVerifiedEmail(identity);
+        if (searchParams.size) return invalid();
+        const id = walletIdentifier((activation ?? card)?.[1]);
+        const db = connect(env);
+        if (activation) return success(await activationStatus(db, id, identity.uid));
+        const result = await activateWallet(db, id, identity.uid, request, env.ACTIVATION_PIN_SECRET);
+        if (!('error' in result)) return success(result);
+        return failure(result.error, result.error === 'RATE_LIMITED' ? { retryAfterSeconds: result.retryAfterSeconds } : {});
+      }
+      if (customer) {
+        requireVerifiedEmail(identity);
+        if (customer[1]) {
+          if (searchParams.size) return invalid();
+          const wallet = await requireWalletOwner(identity, customer[1], connect(env));
+          return success(ownedWalletSummary(wallet));
+        }
+        return success(await ownedWallets(connect(env), identity.uid, searchParams));
+      }
+      if (admin) {
         await requireAdmin(identity, () => connect(env));
-        return success({ status: 'ok', firestore: 'reachable' });
+        if (path === '/api/admin/health') return success({ status: 'ok', firestore: 'reachable' });
+        if (path !== '/api/admin/wallets' && searchParams.size) return invalid();
+        const db = connect(env);
+        if (path === '/api/admin/stats') return success(await walletStats(db));
+        if (path === '/api/admin/wallets') return success(await walletList(db, searchParams));
+        if (generate) return success(await generateWallets(db, request, identity.uid));
+        const id = walletIdentifier(wallet?.[1]);
+        if (wallet?.[2] === 'availability') {
+          const input = exactObject(await readJson(request), ['isEnabled', 'confirm']);
+          if (input.confirm !== true || typeof input.isEnabled !== 'boolean') return invalid();
+          return success(await setAvailability(db, id, input.isEnabled));
+        }
+        if (wallet?.[2]) {
+          const regenerate = wallet[2] === 'regenerate-pin';
+          const input = exactObject(await readJson(request), regenerate ? ['confirm', 'pinVersion'] : []);
+          if (regenerate && input.confirm !== true) return invalid();
+          const expected = regenerate ? boundedInteger(input.pinVersion, 0, Number.MAX_SAFE_INTEGER - 1) : null;
+          return success(await issueWalletPin(db, id, expected, env.ACTIVATION_PIN_SECRET));
+        }
+        return success(await walletDetails(db, id));
       }
       const { uid, email, emailVerified, displayName } = identity;
       const administrator = emailVerified && Boolean(email) && await isAdmin(identity, connect(env));
       return success({ uid, email, emailVerified, displayName, isAdmin: administrator });
     } catch (error) {
       if (error instanceof BackendUnavailable) {
-        console.warn('savi.backend_unavailable', { endpoint: path, ...error.diagnostic });
+        const endpoint = activation ? '/api/wallets/:id/activation' : card ? `/api/cards/:id${card[2] ?? ''}`
+          : customer?.[1] ? '/api/me/wallets/:id' : wallet && !generate
+          ? `/api/admin/wallets/:id${wallet[2] ? `/${wallet[2]}` : ''}` : path;
+        console.warn('savi.backend_unavailable', { endpoint, ...error.diagnostic });
         return failure('UNAVAILABLE');
       }
       if (error instanceof ApiError) return failure(error.code);

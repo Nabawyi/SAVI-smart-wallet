@@ -1,4 +1,10 @@
 {
-  "indexes": [],
+  "indexes": [
+    {"collectionGroup":"wallets","queryScope":"COLLECTION","fields":[{"fieldPath":"batchId","order":"ASCENDING"},{"fieldPath":"createdAt","order":"DESCENDING"}]},
+    {"collectionGroup":"wallets","queryScope":"COLLECTION","fields":[{"fieldPath":"lifecycleStatus","order":"ASCENDING"},{"fieldPath":"createdAt","order":"DESCENDING"}]},
+    {"collectionGroup":"wallets","queryScope":"COLLECTION","fields":[{"fieldPath":"mode","order":"ASCENDING"},{"fieldPath":"createdAt","order":"DESCENDING"}]},
+    {"collectionGroup":"wallets","queryScope":"COLLECTION","fields":[{"fieldPath":"isEnabled","order":"ASCENDING"},{"fieldPath":"createdAt","order":"DESCENDING"}]},
+    {"collectionGroup":"wallets","queryScope":"COLLECTION","fields":[{"fieldPath":"pinStatus","order":"ASCENDING"},{"fieldPath":"createdAt","order":"DESCENDING"}]}
+  ],
   "fieldOverrides": []
 }

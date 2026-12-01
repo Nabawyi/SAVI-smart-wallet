@@ -3,6 +3,7 @@ import { X509Certificate } from 'node:crypto';
 import { rootCertificates } from 'node:tls';
 import { createLocalJWKSet, exportJWK, exportPKCS8, generateKeyPair, SignJWT } from 'jose';
 import { createApi } from '../worker/src/index';
+import { authDestination, nextQuery } from '../src/auth/navigation';
 import { BackendUnavailable, fetchUpstream } from '../worker/src/backendDiagnostics';
 import { requireWalletOwner } from '../worker/src/authorization';
 import { createFirestore } from '../worker/src/firebase/client';
@@ -41,6 +42,10 @@ test('API authenticates the signed identity and checks the restricted admin docu
   expect((await route(get('/api/me', 'malformed'), env)).status).toBe(401);
   const unverified = await fixture('founder', false);
   expect((await route(get('/api/admin/health', unverified), env)).status).toBe(403);
+  const activation = `/api/wallets/${generateWalletId()}/activation`;
+  expect((await route(get(activation), env)).status).toBe(401);
+  expect((await route(get(activation, 'abc.def.ghi'), env)).status).toBe(401);
+  expect((await route(get(activation, unverified), env)).status).toBe(403);
   const ordinary = await fixture('ordinary', true);
   expect((await route(get('/api/admin/health?uid=founder', ordinary), env)).status).toBe(403);
   const me = await route(get('/api/me?uid=founder', ordinary), env);
@@ -110,12 +115,29 @@ test('backend rejects upstream redirects and logs only allowlisted diagnostics',
     expect(await response.json()).toEqual({
       success: false, error: { code: 'UNAVAILABLE', message: 'Required service temporarily unavailable' },
     });
+    const claim = await route(new Request(`http://localhost/api/cards/${generateWalletId()}/activate`, {
+      method: 'POST', headers: { Authorization: 'Bearer abc.def.ghi', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ pin: '00000007' }),
+    }), env);
+    expect(await claim.json()).toEqual({
+      success: false, error: { code: 'UNAVAILABLE', message: 'Required service temporarily unavailable' },
+    });
   } finally {
     console.warn = original;
   }
-  expect(logs).toEqual([['savi.backend_unavailable', {
-    endpoint: '/api/admin/health', operation: 'firebase_certificates', code: 'UPSTREAM_HTTP_ERROR', upstreamStatus: 503,
-  }]]);
+  expect(logs).toEqual(['/api/admin/health', '/api/cards/:id/activate'].map((endpoint) => ['savi.backend_unavailable', {
+    endpoint, operation: 'firebase_certificates', code: 'UPSTREAM_HTTP_ERROR', upstreamStatus: 503,
+  }]));
+});
+
+test('activation continuation accepts an exact internal wallet path', () => {
+  const path = `/activate/${generateWalletId()}`;
+  expect(authDestination(path)).toBe(path);
+  expect(new URLSearchParams(nextQuery(path)).get('next')).toBe(path);
+  for (const input of [`https://example.test${path}`, `//example.test${path}`, `${path}?pin=00000007`, `${path}/../admin`, `${path}#anything`]) {
+    expect(authDestination(input)).toBe('/dashboard');
+    expect(nextQuery(input)).toBe('');
+  }
 });
 
 test('OAuth tokens cache until shortly before expiry and can refresh after rejection', async () => {

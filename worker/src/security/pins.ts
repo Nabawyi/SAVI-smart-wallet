@@ -1,6 +1,7 @@
 import { base64url } from 'jose';
 import { ApiError } from '../http';
 import { invalid, walletIdentifier } from '../validation';
+import { activationPinPattern } from '../../../shared/wallets';
 
 const pinSpace = 100_000_000;
 const maxUnbiased = Math.floor(2 ** 32 / pinSpace) * pinSpace;
@@ -18,14 +19,20 @@ export function generateWalletId() {
 
 function pinInput(walletId: string, pin: string) {
   walletIdentifier(walletId);
-  if (!/^[0-9]{8}$/.test(pin)) return invalid();
+  if (!activationPinPattern.test(pin)) return invalid();
   return utf8.encode(`savi:activation:v1:${walletId}:${pin}`);
 }
 
+let importedKey: { secret: string; key: CryptoKey } | undefined;
+
 export async function createPinSecurity(secret?: string) {
   if (!secret || !/^[0-9a-f]{64}$/i.test(secret)) throw new ApiError('UNAVAILABLE');
-  const keyBytes = Uint8Array.from(secret.match(/../g)!, (hex) => Number.parseInt(hex, 16));
-  const key = await crypto.subtle.importKey('raw', keyBytes, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign', 'verify']);
+  if (importedKey?.secret !== secret) {
+    const keyBytes = Uint8Array.from(secret.match(/../g)!, (hex) => Number.parseInt(hex, 16));
+    const key = await crypto.subtle.importKey('raw', keyBytes, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign', 'verify']);
+    importedKey = { secret, key };
+  }
+  const { key } = importedKey;
   return {
     async verifier(walletId: string, pin: string) {
       return base64url.encode(new Uint8Array(await crypto.subtle.sign('HMAC', key, pinInput(walletId, pin))));

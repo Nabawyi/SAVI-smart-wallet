@@ -27,9 +27,20 @@ export interface WalletDocument {
   isEnabled: boolean;
   mode: 'personal' | 'lost';
   batchId: string | null;
+  batchLabel?: string;
+  pinStatus?: 'notIssued' | 'issued' | 'consumed';
+  pinVersion?: number;
   createdAt: FirestoreTimestamp;
   activatedAt: FirestoreTimestamp | null;
   updatedAt: FirestoreTimestamp;
+}
+
+export interface WalletGenerationDocument {
+  administratorUid: string;
+  batchId: string;
+  batchLabel: string;
+  walletIds: string[];
+  createdAt: FirestoreTimestamp;
 }
 
 export interface ActivationSecretDocument {

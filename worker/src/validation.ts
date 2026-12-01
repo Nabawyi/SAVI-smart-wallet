@@ -1,14 +1,14 @@
 import { ApiError } from './http';
+import { walletIdPattern } from '../../shared/wallets';
 
 export function invalid(): never {
   throw new ApiError('BAD_REQUEST');
 }
 
-export async function readJson(request: Request) {
+export async function readJson(request: Request, limit = 16_384) {
   if (request.headers.get('Content-Type')?.split(';')[0]?.trim().toLowerCase() !== 'application/json') {
     throw new ApiError('UNSUPPORTED_MEDIA_TYPE');
   }
-  const limit = 16_384;
   if (Number(request.headers.get('Content-Length')) > limit) throw new ApiError('PAYLOAD_TOO_LARGE');
   const reader = request.body?.getReader();
   if (!reader) return invalid();
@@ -53,7 +53,7 @@ export function boundedInteger(value: unknown, min: number, max: number) {
 
 export function walletIdentifier(value: unknown) {
   const id = boundedString(value, 22, 22);
-  if (!/^[A-Za-z0-9_-]{21}[AQgw]$/.test(id)) return invalid();
+  if (!walletIdPattern.test(id)) return invalid();
   return id;
 }
 

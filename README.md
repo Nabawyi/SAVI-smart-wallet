@@ -17,16 +17,17 @@ To enable Auth, copy `.env.example` to `.env.local` and use your Firebase web ap
 
 Keep the Firebase web app's original `AUTH_DOMAIN` and leave `VITE_FIREBASE_AUTH_EMULATOR` unset to receive real emails. Verification and password reset use Firebase's default action handler. After verifying, return to SAVI and choose **I’ve verified my email**.
 
-## Preview routes
+## Application and preview routes
 
-| Route | Preview |
+| Route | Purpose |
 | --- | --- |
 | `/` | Product introduction, activation instructions, wallet modes, and FAQ |
 | `/c/demo-welcome` | Unactivated wallet welcome |
 | `/activate/demo-welcome` | Activation layout and navigation to sign-in |
 | `/login`, `/register`, `/forgot-password` | Firebase Auth forms when configured |
 | `/verify-email`, `/auth/action` | Email verification and password reset action handling |
-| `/dashboard` | Account page for signed-in users with verified email |
+| `/c/:publicId`, `/activate/:publicId` | Wallet state and verified-account activation for generated cards |
+| `/dashboard` | Verified account and read-only My Wallets list |
 | `/c/demo-personal` | Fictional personal card with a link to recovery |
 | `/c/demo-personal?view=recovery` | Recovery view reached from Personal Mode |
 | `/c/demo-lost` | Lost Mode with inactive recovery actions |
@@ -49,6 +50,14 @@ Playwright can use an installed Chromium-based browser if `SAVI_BROWSER_PATH` po
 After building, run `npm run dev:worker` for the combined Worker and static assets. Check `http://127.0.0.1:8787/api/health`. To run the Auth and Firestore integration suite with Firebase CLI and Java installed, use `firebase emulators:exec --only auth,firestore --project demo-savi "npm run test:emulator"`.
 
 Vite forwards same-origin `/api` requests to the local Worker on port 8787. Use the [API guide](docs/phase-3-api.md) for environment setup, route contracts, and administrator bootstrap. See [backend security](docs/phase-3-security.md) for the rate-limit design and deployment checks.
+
+## Administrator Control Center
+
+Open `/admin` with a verified Firebase account and the approved administrator record. The [Phase 4 guide](docs/phase-4-admin.md) covers wallet generation and lookup, QR previews and exports, activation PINs, and availability changes. Use a local or approved development project for test cards.
+
+## Wallet activation
+
+Open a generated card's URL and follow the activation prompt. Sign in or register, verify the account's email, and enter the wallet's one-time PIN. My Wallets shows the linked wallets. Follow the [Phase 5 guide](docs/phase-5-activation.md) for the local workflow, emulator tests, and remote deployment approval gate.
 
 ## Files and configuration
 

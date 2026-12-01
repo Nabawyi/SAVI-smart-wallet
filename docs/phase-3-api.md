@@ -21,7 +21,7 @@ Copy `.dev.vars.example` to the repository-root `.dev.vars`. Fill in the followi
 | `FIREBASE_PROJECT_ID` | Disposable Spark project ID |
 | `FIREBASE_CLIENT_EMAIL` | Dedicated service account under the test project |
 | `FIREBASE_PRIVATE_KEY` | Service account PKCS#8 PEM key from its key file |
-| `ACTIVATION_PIN_SECRET` | 32 cryptographically random bytes represented as 64 hex characters for future PIN helpers |
+| `ACTIVATION_PIN_SECRET` | 32 cryptographically random bytes represented as 64 hex characters for wallet PIN issuance and verification |
 
 Use dotenv syntax for `.dev.vars`. Write one assignment per line and end quoted values at the closing quote. A quoted PKCS#8 key may contain literal or escaped newlines. Restart local Wrangler after editing the file if the running Worker still has the previous bindings.
 
@@ -50,7 +50,33 @@ Every response is JSON and carries `Cache-Control: no-store`. Send `Authorizatio
 
 Success uses `{success:true,data:…}`. Errors use `{success:false,error:{code,message}}`. Status 401 means authentication is missing or invalid. Status 403 means the required permission is absent. Status 503 means a required configuration or dependency is unavailable. An unknown route returns 404 and the wrong method on a defined route returns 405. Reusable error handling also provides 400, 409, 413, 415, 429, and 500.
 
-Future wallet and profile mutation routes must validate an exact JSON schema before mapping to explicit Firestore fields. Wallet routes must read the authoritative wallet record under the transaction used for ownership-sensitive mutations. Public card routes must construct a public field allowlist from the current wallet mode and availability. QR issuance and activation will use create-only writes and preserve permanent wallet identifiers. Their full product contracts remain in `PROJECT_SPEC.md`.
+### Phase 4 wallet contracts
+
+Administrator endpoints require a valid Firebase ID token, verified email, and matching administrator record. Write requests require JSON and reject unknown or missing fields. Public card reads return a state allowlist.
+
+| Method and route | Input and success data |
+| --- | --- |
+| `GET /api/admin/stats` | Counts `total`, `activated`, `unactivated`, `lost`, `disabled`, `pinsIssued` |
+| `GET /api/admin/wallets` | Optional exact `id`, or one `filter` and `value` pair, optional `limit` (1–25) and `cursor`. Returns `wallets` and `nextCursor`. Filters are `batchId`, `lifecycleStatus`, `mode`, `isEnabled`, and `pinStatus`. |
+| `GET /api/admin/wallets/:id` | Wallet ID, batch ID and label, creation and activation dates, lifecycle, mode, availability, PIN state and version |
+| `POST /api/admin/wallets/generate` | `requestId`, `batchId`, optional `batchLabel`, and `quantity` (1–5). Returns the batch ID and confirmed wallet IDs. Use random canonical wallet-ID-format values for the request and batch IDs. Keep payload stable on retry. |
+| `POST /api/admin/wallets/:id/generate-pin` | Empty object. Returns the new `pin`, `pinStatus` and `pinVersion`. |
+| `POST /api/admin/wallets/:id/regenerate-pin` | `confirm: true` and the current `pinVersion`. Returns the new `pin`, `pinStatus` and `pinVersion`. HTTP 409 means stale version or ineligibility. HTTP 429 means the regeneration limit is active. |
+| `PATCH /api/admin/wallets/:id/availability` | `isEnabled` boolean and `confirm: true`. Returns the updated wallet summary. |
+| `GET /api/cards/:id` | Public. Returns `state` of `unactivated`, `activated`, or `disabled`. Invalid or unknown IDs receive HTTP 404. |
+
+See the [Phase 4 administrator guide](phase-4-admin.md) for the operational workflow.
+
+### Phase 5 activation contracts
+
+| Method and route | Input and success data |
+| --- | --- |
+| `GET /api/wallets/:id/activation` | Returns `{state}` with `ready`, `pendingPin`, `missing`, `disabled`, `claimed`, `unavailable`, or `activated`. The last state is available only to the verified owner. |
+| `POST /api/cards/:id/activate` | JSON with exactly one `pin` field, an eight-digit string. The Worker assigns ownership to the verified Firebase subject and returns `{state:"activated"}` after committing. An owner replay returns the same result without writing. |
+| `GET /api/me/wallets` | Up to 12 owned wallets with `publicId`, `activatedAt`, `isEnabled`, and `mode`. The first page returns `total`. Pass `nextCursor` as the sole optional `cursor` parameter. |
+| `GET /api/me/wallets/:id` | The same summary for a single owned wallet. Unknown or foreign wallets return HTTP 403. |
+
+All four routes require a valid Firebase ID token and a verified email. Only the wallet list accepts a query parameter. The POST returns HTTP 422 `INVALID_PIN` after recording a failed guess, HTTP 429 `RATE_LIMITED` with `Retry-After` when a lock applies, or HTTP 409 `CONFLICT` for an ineligible wallet or exhausted transaction contention. On a conflict or a lost response, check status before another PIN entry. See the [Phase 5 activation guide](phase-5-activation.md).
 
 ## Tests and structure
 

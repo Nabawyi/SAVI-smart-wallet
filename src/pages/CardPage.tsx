@@ -1,17 +1,23 @@
 import { CreditCard, KeyRound, Link2, Mail, MapPin, MessageCircle, Phone, ScanLine, ShieldAlert, ShieldOff } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { useEffect, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router';
 import { PagePanel } from '../components/PagePanel';
 import { useAuth } from '../auth/AuthContext';
 import { demoCards } from '../config/site';
+import { ApiClientError, publicCardState } from '../auth/apiClient';
+import { ActivationSignIn, WalletActivation } from './WalletActivation';
+import { nextQuery } from '../auth/navigation';
+import { walletIdPattern } from '../../shared/wallets';
+import type { CardState } from '../../shared/wallets';
 
-function UnavailableCard({ disabled = false }: { disabled?: boolean }) {
+function UnavailableCard({ disabled = false, demo = false }: { disabled?: boolean; demo?: boolean }) {
   const { t } = useTranslation();
 
   return (
     <PagePanel
       icon={disabled ? ShieldOff : ScanLine}
-      label={disabled ? t('common.demoCard') : undefined}
+      label={demo ? t('common.demoCard') : undefined}
       title={t(disabled ? 'card.disabledTitle' : 'card.invalidTitle')}
       description={t(disabled ? 'card.disabledDescription' : 'card.invalidDescription')}
     >
@@ -20,13 +26,16 @@ function UnavailableCard({ disabled = false }: { disabled?: boolean }) {
   );
 }
 
-function WelcomeCard() {
+function WelcomeCard({ id }: { id: string }) {
   const { t } = useTranslation();
+  const { user, loading, unavailable } = useAuth();
+  const demo = id === demoCards.welcome;
 
   return (
-    <PagePanel title={t('card.welcomeTitle')} description={t('card.welcomeDescription')} label={t('common.demoCard')} icon={ScanLine}>
-      <p className="notice">{t('card.welcomeNotice')}</p>
-      <Link to={`/activate/${demoCards.welcome}`} className="button button-primary full-width">{t('card.continueActivation')}</Link>
+    <PagePanel title={t('card.welcomeTitle')} description={t('card.welcomeDescription')} label={demo ? t('common.demoCard') : undefined} icon={ScanLine}>
+      {demo && <p className="notice">{t('card.welcomeNotice')}</p>}
+      <Link to={`/activate/${id}`} className="button button-primary full-width">{t(demo ? 'card.continueActivation' : 'activation.continue')}</Link>
+      {!demo && !loading && !user && !unavailable && <Link to={`/login${nextQuery(`/activate/${id}`)}`} className="text-link">{t('common.signIn')}</Link>}
     </PagePanel>
   );
 }
@@ -86,25 +95,55 @@ export function CardPage() {
 
   switch (id) {
     case demoCards.welcome:
-      return <WelcomeCard />;
+      return <WelcomeCard id={id} />;
     case demoCards.personal:
       return params.get('view') === 'recovery' ? <RecoveryCard lost={false} /> : <PersonalCard />;
     case demoCards.lost:
       return <RecoveryCard lost />;
     case demoCards.disabled:
-      return <UnavailableCard disabled />;
+      return <UnavailableCard disabled demo />;
     default:
-      return <UnavailableCard />;
+      return id && walletIdPattern.test(id) ? <LiveCard id={id} key={id} /> : <UnavailableCard />;
   }
 }
 
 export function ActivationPage() {
   const { id } = useParams();
   const { t } = useTranslation();
+  const { user, loading, verified } = useAuth();
+  if (id === demoCards.welcome) return <ActivationPreview id={id} />;
+  if (!id || !walletIdPattern.test(id)) return <UnavailableCard disabled={id === demoCards.disabled} demo={id === demoCards.disabled} />;
+  if (loading) return <PagePanel title={t('auth.working')} />;
+  return user && verified ? <WalletActivation id={id} key={`${id}:${user.uid}`} /> : <LiveCard id={id} activation key={id} />;
+}
+
+function LiveCard({ id, activation = false }: { id: string; activation?: boolean }) {
+  const { t } = useTranslation();
+  const [state, setState] = useState<CardState | 'missing' | 'error' | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    const controller = new AbortController();
+    void publicCardState(id, controller.signal).then((value) => {
+      if (!controller.signal.aborted) setState(value);
+    }).catch((error: unknown) => {
+      if (!controller.signal.aborted) setState(error instanceof ApiClientError && error.status === 404 ? 'missing' : 'error');
+    });
+    return () => controller.abort();
+  }, [id, attempt]);
+  if (!state) return <PagePanel title={t('auth.working')} />;
+  if (state === 'error') return <PagePanel title={t('card.checkFailed')}><button className="button button-outline" onClick={() => {
+    setState(null);
+    setAttempt(attempt + 1);
+  }}>{t('auth.adminRetry')}</button></PagePanel>;
+  if (state === 'missing' || state === 'disabled') return <UnavailableCard disabled={state === 'disabled'} />;
+  if (activation) return <ActivationSignIn id={id} claimed={state === 'activated'} />;
+  if (state === 'activated') return <PagePanel title={t('card.activatedTitle')} description={t('card.activatedNotice')} icon={CreditCard} />;
+  return <WelcomeCard id={id} />;
+}
+
+function ActivationPreview({ id }: { id: string }) {
+  const { t } = useTranslation();
   const { verified } = useAuth();
-
-  if (id !== demoCards.welcome) return <UnavailableCard disabled={id === demoCards.disabled} />;
-
   const query = new URLSearchParams({ next: `/activate/${id}` });
 
   return (

@@ -12,11 +12,13 @@ Backend fetches use Workers' manual redirect mode and reject HTTP 3xx before fol
 
 ## PIN foundation
 
-PIN helpers use unbiased sampling over eight decimal digits, Web Crypto HMAC-SHA-256, and Web Crypto verification. The verifier binds the candidate PIN to its wallet ID and purpose. Wallet identifiers encode 16 random bytes as unpadded base64url. Invalidation clears the verifier and marks the secret consumed. The future write transaction must set `consumedAt` using a Firestore server timestamp.
+PIN helpers use unbiased sampling over eight decimal digits, Web Crypto HMAC-SHA-256, and Web Crypto verification. The verifier binds the candidate PIN to its wallet ID and purpose. Wallet identifiers encode 16 random bytes as unpadded base64url. The activation transaction clears the verifier, marks the secret consumed, and sets `consumedAt` using a Firestore server timestamp.
 
-The Firestore rate-limit utility tracks both the wallet and authenticated UID. Five failed requests per wallet or ten per account within 15 minutes trigger a 15-minute lock. Scoped document keys hash the identifiers. A single transaction reads both counters, persists both failures with server timestamps when starting windows, and returns the lock decision after the commit. The future activation route must read these counters before testing the PIN and include PIN state, wallet state, and failure writes in the same transaction. Return the rejected response after the counter commit. Choose additional abuse controls and validate contention costs before enabling activation.
+The Firestore rate-limit utility tracks both the wallet and authenticated UID. Five failed guesses per wallet or ten per account within 15 minutes trigger a 15-minute lock. Scoped document keys hash the identifiers. Activation reads both counters along with the wallet and PIN verifier in a transaction. It commits the failure and lock before returning a rejected response. New failure windows use Firestore server timestamps. Phase 5 contention and CPU costs still need approved remote validation.
 
-No Phase 3 route creates a wallet, generates a real PIN, changes ownership, or serializes a verifier. Keep operational secrets out of browser settings and logs.
+Phase 4 issues and regenerates PINs in transactions that verify the latest wallet state. A separate regeneration counter and PIN version guard against repeated or racing updates. The verifier and activation-abuse counters stay server-side. Only the issuance and regeneration responses contain new plaintext. Availability mutations use the same wallet record, and public card reads expose a state only. See the [Phase 4 administrator guide](phase-4-admin.md).
+
+Phase 5 derives ownership from the verified Firebase subject. Claiming a wallet commits its ownership and PIN consumption together. A retry by the owner leaves timestamps and consumption intact. Wallet list queries are bounded and scoped to the owner, and private detail requests validate ownership directly against the wallet record. Client-visible data is restricted to explicit field allowlists. See the [Phase 5 activation guide](phase-5-activation.md).
 
 ## Browser security
 

@@ -21,13 +21,15 @@ export function pinLockTime(records: readonly (RateLimitDocument | null)[]) {
 
 export function pinFailureWrites(keys: readonly [string, string], records: readonly (RateLimitDocument | null)[], now: number) {
   let lockedUntil = pinLockTime(records);
-  if (lockedUntil > now) return { writes: [], lockedUntil };
+  let walletLockedUntil = pinLockTime([records[0] ?? null]);
+  if (lockedUntil > now) return { writes: [], lockedUntil, walletLockedUntil };
   const writes = keys.map((id, index): Write => {
     const record = records[index];
     const reset = !record || now >= Date.parse(record.windowStartedAt) + interval
       || Boolean(record.lockedUntil && Date.parse(record.lockedUntil) <= now);
     const count = reset ? 1 : record.count + 1;
     const lock = count >= thresholds[index]! ? now + interval : 0;
+    if (index === 0) walletLockedUntil = lock;
     lockedUntil = Math.max(lockedUntil, lock);
     return {
       kind: record ? 'patch' : 'create', collection: 'rateLimits', id,
@@ -35,7 +37,7 @@ export function pinFailureWrites(keys: readonly [string, string], records: reado
       ...(reset && { serverTimes: ['windowStartedAt'] }),
     };
   });
-  return { writes, lockedUntil };
+  return { writes, lockedUntil, walletLockedUntil };
 }
 
 export async function recordPinFailure(db: Pick<Firestore, 'transact'>, walletId: string, verifiedUid: string) {

@@ -55,7 +55,7 @@ Each run samples one route 15 times and adds the authorization controls. In Clou
 | Valid Firebase ID token, service-account OAuth, Firestore administrator read | The founder saw the remote administrator success screen. The deployed code displays that screen only after the same-origin API returns HTTP 200 with `firestore: reachable`, which requires a verified token and an OAuth-authorized read of the matching administrator document. |
 | Bilingual browser UI and signed-out navigation | Chromium at 320 px displayed English and Arabic sign-in, persisted the Arabic RTL setting, and redirected signed-out `/admin` to sign-in. |
 | Cloudflare CPU, wall time, request count, error rate, and resource limits | The client recorded 19 expected API responses. Cloudflare's adaptive dataset returned 17 invocation samples with zero runtime errors. |
-| Workers Free compatibility and optimization | Public health and the sampled 401 responses were below the 10 ms invocation CPU budget. Authenticated endpoint compatibility and any optimization requirement remain open. |
+| Workers Free compatibility and optimization | Public health and the sampled 401 responses were below the 10 ms invocation CPU budget. The controlled series below covers the authenticated endpoints on the current development release. |
 
 Before production, enforce the full application CSP after browser validation of sign-in and account actions, and implement and validate Firebase token revocation and disabled-account handling. The full CSP is currently report-only. Token verification checks signature, issuer, audience, and expiration. Removing an administrator document takes effect on the next administrator request. See the [Phase 3 security notes](phase-3-security.md).
 
@@ -72,9 +72,15 @@ The 401 group is too small for a meaningful P95. The two remaining 401 responses
 
 ## Authenticated performance gate
 
-On 2026-11-30, the Cloudflare dashboard confirmed the Workers Free plan. The Worker’s Observability Events view and GraphQL Analytics identified the earlier anonymous and invalid-token checks. Neither source showed authenticated invocations attributable to the founder’s manual tests. No authenticated CPU or wall-time figures have been recorded. The manual access tests confirm behavior and the Firestore read. The performance gate still needs controlled samples for `GET /api/me` and `GET /api/admin/health` to verify headroom under the 10 ms CPU limit and check runtime resource outcomes.
+The founder confirmed Phase 3 validation and authorized Phase 4. The original Phase 3 release has no attributable authenticated timing samples. On 2026-12-01, the isolated runner closed the authenticated timing gap for the same two endpoints on the current `savi-dev` release.
 
-Use the approved test accounts with the private runner above, or use the local browser-only snippet with an existing verified session. Separate the route batches in time so the GraphQL dataset, which lacks a request-path field, can distinguish them. In Observability, match the route and request times before attributing the timings to the benchmark. Record HTTP 200 and the expected authorized response for each route, HTTP 403 for the verified normal-user control, and any resource-limit outcomes separately from application responses.
+| Endpoint | Cloudflare samples / requests | HTTP | CPU min / median / P95 / max (ms) | Wall min / median / P95 / max (ms) |
+| --- | ---: | ---: | --- | --- |
+| `GET /api/me`, verified administrator | 19 / 20 | 200 | 0.780 / 1.080 / 1.599 / 1.599 | 154.619 / 210.527 / 311.972 / 311.972 |
+| `GET /api/admin/health`, verified administrator | 17 / 20 | 200 | 0.843 / 1.030 / 5.134 / 5.134 | 138.634 / 272.958 / 932.390 / 932.390 |
+| `GET /api/admin/health`, verified normal user | 5 / 5 | 403 | 1.022 / 1.201 / — / 6.309 | 148.883 / 302.920 / — / 862.693 |
+
+Both disposable accounts returned the expected role and verified-email state before test data creation. The administrator health response confirmed Firestore reachability on all 20 requests. These requests require Firebase ID token verification and a successful service-account OAuth-authorized Firestore read. Cloudflare GraphQL Analytics supplied the timings from dedicated route windows and reported no CPU or memory limit outcomes. Both authenticated series met the 5 ms median and 8 ms P95 engineering targets. The normal-user control is too small for a meaningful P95. The other Phase 4 routes have separate timing and CPU headroom findings. Full CSP enforcement and Firebase token revocation validation remain mandatory before production. See the [Phase 4 performance and security review](phase-4-remote-validation.md#performance-and-security-hardening-review).
 
 ## Cleanup
 

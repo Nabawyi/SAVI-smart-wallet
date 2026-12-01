@@ -1,13 +1,21 @@
 import { demoCards } from '../config/site';
+import { walletIdPattern } from '../../shared/wallets';
 
 export const activationPreviewPath = `/activate/${demoCards.welcome}`;
 
+function safeDestination(value: string | null): value is string {
+  if (!value) return false;
+  if (value === activationPreviewPath || /^\/admin(?:\/(?:generate|wallets|settings))?$/.test(value)) return true;
+  const match = /^\/(?:activate|admin\/wallets)\/([^/]+)$/.exec(value);
+  return Boolean(match?.[1] && walletIdPattern.test(match[1]));
+}
+
 export function authDestination(value: string | null) {
-  return value === activationPreviewPath || value === '/admin' ? value : '/dashboard';
+  return safeDestination(value) ? value : '/dashboard';
 }
 
 export function nextQuery(value: string | null) {
-  return value === activationPreviewPath || value === '/admin' ? `?${new URLSearchParams({ next: value })}` : '';
+  return safeDestination(value) ? `?${new URLSearchParams({ next: value })}` : '';
 }
 
 export function emailActionDestination(continueUrl: string | null) {

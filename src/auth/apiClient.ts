@@ -1,10 +1,12 @@
 import { firebaseAuth } from '../config/firebase';
+import { activationStates, walletIdPattern } from '../../shared/wallets';
+import type { ActivationState, CardState, OwnedWalletPage } from '../../shared/wallets';
 
 type Me = { uid: string; email: string | null; emailVerified: boolean; displayName: string | null; isAdmin: boolean };
 type Result = { '/api/me': Me; '/api/admin/health': { status: 'ok'; firestore: 'reachable' } };
 
 export class ApiClientError extends Error {
-  constructor(readonly status: number, readonly code: string) { super(code); }
+  constructor(readonly status: number, readonly code: string, readonly retryAfterSeconds?: number) { super(code); }
 }
 
 function abortable<T>(promise: Promise<T>, signal: AbortSignal) {
@@ -18,11 +20,44 @@ function abortable<T>(promise: Promise<T>, signal: AbortSignal) {
 
 export async function apiGet<Path extends keyof Result>(path: Path, cancellation?: AbortSignal): Promise<Result[Path]> {
   if (path !== '/api/me' && path !== '/api/admin/health') throw new ApiClientError(400, 'BAD_REQUEST');
+  return authenticatedRequest(path, { signal: cancellation });
+}
+
+export function adminRequest<T>(path: string, options: { method?: 'POST' | 'PATCH'; body?: object; signal?: AbortSignal } = {}) {
+  if (!/^\/api\/admin\/(?:stats|wallets(?:\?[^#]*|\/[A-Za-z0-9_-]+(?:\/(?:generate-pin|regenerate-pin|availability))?)?)$/.test(path)) {
+    throw new ApiClientError(400, 'BAD_REQUEST');
+  }
+  return authenticatedRequest<T>(path, options);
+}
+
+export async function walletActivationStatus(id: string, signal: AbortSignal): Promise<ActivationState> {
+  if (!walletIdPattern.test(id)) throw new ApiClientError(400, 'BAD_REQUEST');
+  const { state } = await authenticatedRequest<{ state: ActivationState }>(`/api/wallets/${id}/activation`, { signal });
+  if (!activationStates.includes(state)) {
+    throw new ApiClientError(0, 'INVALID_RESPONSE');
+  }
+  return state;
+}
+
+export async function submitActivationPin(id: string, pin: string, signal: AbortSignal) {
+  if (!walletIdPattern.test(id)) throw new ApiClientError(400, 'BAD_REQUEST');
+  const { state } = await authenticatedRequest<{ state: 'activated' }>(`/api/cards/${id}/activate`, {
+    method: 'POST', body: { pin }, signal,
+  });
+  if (state !== 'activated') throw new ApiClientError(0, 'INVALID_RESPONSE');
+}
+
+export function myWallets(cursor: string | null, signal: AbortSignal) {
+  const query = cursor ? `?${new URLSearchParams({ cursor })}` : '';
+  return authenticatedRequest<OwnedWalletPage>(`/api/me/wallets${query}`, { signal });
+}
+
+async function authenticatedRequest<T>(path: string, options: { method?: 'POST' | 'PATCH'; body?: object; signal?: AbortSignal }) {
   const auth = firebaseAuth;
   const user = auth?.currentUser;
   if (!user) throw new ApiClientError(401, 'UNAUTHORIZED');
-  const timeout = AbortSignal.timeout(15_000);
-  const signal = cancellation ? AbortSignal.any([timeout, cancellation]) : timeout;
+  const timeout = AbortSignal.timeout(options.method ? 30_000 : 15_000);
+  const signal = options.signal ? AbortSignal.any([timeout, options.signal]) : timeout;
 
   async function request(refresh: boolean) {
     signal.throwIfAborted();
@@ -30,24 +65,44 @@ export async function apiGet<Path extends keyof Result>(path: Path, cancellation
     signal.throwIfAborted();
     if (auth?.currentUser !== user) throw new ApiClientError(401, 'UNAUTHORIZED');
     return fetch(path, {
-      headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' },
+      method: options.method ?? 'GET',
+      body: options.body && JSON.stringify(options.body),
+      headers: { Authorization: `Bearer ${token}`, Accept: 'application/json', ...(options.body && { 'Content-Type': 'application/json' }) },
       cache: 'no-store', mode: 'same-origin', credentials: 'same-origin', redirect: 'error', signal,
     });
   }
 
   let response = await request(false);
-  if (response.status === 401) {
+  if (response.status === 401 && !options.method) {
     await response.body?.cancel();
     response = await request(true);
   }
+  const data = await readResponse<T>(response);
+  if (auth?.currentUser !== user || signal.aborted) throw new ApiClientError(401, 'UNAUTHORIZED');
+  return data;
+}
+
+export async function publicCardState(id: string, cancellation: AbortSignal): Promise<CardState> {
+  const response = await fetch(`/api/cards/${encodeURIComponent(id)}`, {
+    headers: { Accept: 'application/json' }, mode: 'same-origin', credentials: 'omit', cache: 'no-store',
+    redirect: 'error', signal: AbortSignal.any([cancellation, AbortSignal.timeout(15_000)]),
+  });
+  const { state } = await readResponse<{ state: CardState }>(response);
+  if (state !== 'unactivated' && state !== 'disabled' && state !== 'activated') throw new ApiClientError(0, 'INVALID_RESPONSE');
+  return state;
+}
+
+async function readResponse<T>(response: Response) {
   const body = await response.json().catch(() => null) as {
-    success?: boolean; data?: Result[Path]; error?: { code?: string };
+    success?: boolean; data?: T; error?: { code?: string };
   } | null;
   if (!response.ok) {
     const code = body?.error?.code;
-    throw new ApiClientError(response.status, typeof code === 'string' && /^[A-Z_]{1,50}$/.test(code) ? code : 'HTTP_ERROR');
+    const retryAfter = response.status === 429 ? Number(response.headers.get('Retry-After')) : 0;
+    throw new ApiClientError(response.status, typeof code === 'string' && /^[A-Z_]{1,50}$/.test(code) ? code : 'HTTP_ERROR',
+      Number.isSafeInteger(retryAfter) && retryAfter > 0 && retryAfter <= 900 ? retryAfter : undefined);
   }
-  if (auth?.currentUser !== user || body?.success !== true || !body.data || typeof body.data !== 'object') {
+  if (body?.success !== true || !body.data || typeof body.data !== 'object') {
     throw new ApiClientError(0, 'INVALID_RESPONSE');
   }
   return body.data;

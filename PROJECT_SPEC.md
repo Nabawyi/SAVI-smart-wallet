@@ -1014,7 +1014,7 @@ Implement wallet records, QR generation, previews, exports, and PIN management.
 
 Phase 5 — Wallet Activation
 
-Implement welcome page, authentication handoff, secure PIN verification, and atomic ownership assignment.
+Implement the wallet welcome page, authentication and verification handoff, secure PIN verification, atomic ownership assignment, one-time PIN consumption, and the minimal My Wallets page. That page lists wallets owned by the signed-in account and shows activation date, availability, and mode as read-only information.
 
 Phase 6 — Customer Dashboard
 
@@ -1089,3 +1089,7 @@ Report the actual results and stop after Phase 1.
 ## 32. PHASE 3 IMPLEMENTATION REFERENCE
 
 Phase 3 adds the public health, authenticated identity, and administrator health routes. See [API contracts and administrator bootstrap](docs/phase-3-api.md) and [backend security](docs/phase-3-security.md). These documents describe the Phase 3 implementation and its verification limits. The approved product requirements above remain the reference for later phases.
+
+Phase 4 adds the bilingual Control Center, authoritative wallet statistics and bounded search, create-only card batches with durable replay receipts, browser-side QR exports, transactional PIN issuance and regeneration, and administrative availability controls. The public card API exposes only a card state. The [Phase 4 operations guide](docs/phase-4-admin.md) describes environment controls, database changes, and the deployment approval gate. Customer activation and ownership assignment begin in Phase 5.
+
+Phase 5 implements the permanent card activation flow, authenticated owner reads, and the read-only My Wallets page. The [Phase 5 implementation guide](docs/phase-5-activation.md) documents the atomic ownership and PIN consumption transaction, rate limits, local validation, and remaining deployment checks.

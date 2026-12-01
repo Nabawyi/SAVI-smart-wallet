@@ -7,6 +7,7 @@ const failures = {
   CONFLICT: [409, 'State conflict'],
   PAYLOAD_TOO_LARGE: [413, 'Request body is too large'],
   UNSUPPORTED_MEDIA_TYPE: [415, 'Expected application/json'],
+  INVALID_PIN: [422, 'Activation PIN did not match'],
   RATE_LIMITED: [429, 'Too many requests'],
   INTERNAL: [500, 'Internal server error'],
   UNAVAILABLE: [503, 'Required service temporarily unavailable'],
@@ -31,10 +32,11 @@ export function success(data: object) {
   return Response.json({ success: true, data }, { headers: secureHeaders });
 }
 
-export function failure(code: keyof typeof failures) {
+export function failure(code: keyof typeof failures, options: { allowedMethod?: string; retryAfterSeconds?: number } = {}) {
   const [status, message] = failures[code];
   const headers = new Headers(secureHeaders);
   if (status === 401) headers.set('WWW-Authenticate', 'Bearer');
-  if (status === 405) headers.set('Allow', 'GET');
+  if (status === 405) headers.set('Allow', options.allowedMethod ?? 'GET');
+  if (status === 429 && options.retryAfterSeconds) headers.set('Retry-After', String(options.retryAfterSeconds));
   return Response.json({ success: false, error: { code, message } }, { status, headers });
 }
