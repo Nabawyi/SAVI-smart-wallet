@@ -6,7 +6,8 @@ export const activationPreviewPath = `/activate/${demoCards.welcome}`;
 function safeDestination(value: string | null): value is string {
   if (!value) return false;
   if (value === activationPreviewPath || /^\/admin(?:\/(?:generate|wallets|settings))?$/.test(value)) return true;
-  const match = /^\/(?:activate|admin\/wallets)\/([^/]+)$/.exec(value);
+  if (/^\/dashboard\/(?:wallets|profile|recovery|preview|settings)$/.test(value)) return true;
+  const match = /^\/(?:activate|admin\/wallets|dashboard\/wallets)\/([^/]+)$/.exec(value);
   return Boolean(match?.[1] && walletIdPattern.test(match[1]));
 }
 

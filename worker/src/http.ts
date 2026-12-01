@@ -2,6 +2,7 @@ const failures = {
   BAD_REQUEST: [400, 'Invalid request'],
   UNAUTHORIZED: [401, 'Authentication required'],
   FORBIDDEN: [403, 'Permission denied'],
+  PROFILE_INELIGIBLE: [403, 'Activate a wallet to edit your profile'],
   NOT_FOUND: [404, 'Resource not found'],
   METHOD_NOT_ALLOWED: [405, 'Method not allowed'],
   CONFLICT: [409, 'State conflict'],
@@ -14,7 +15,7 @@ const failures = {
 } as const;
 
 export class ApiError extends Error {
-  constructor(readonly code: keyof typeof failures) {
+  constructor(readonly code: keyof typeof failures, readonly retryAfterSeconds?: number) {
     super(failures[code][1]);
   }
 }

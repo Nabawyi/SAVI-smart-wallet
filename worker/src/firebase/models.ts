@@ -1,3 +1,5 @@
+import type { Platform } from '../../../shared/profile';
+
 export type FirestoreTimestamp = string;
 
 export interface UserDocument {
@@ -9,7 +11,10 @@ export interface UserDocument {
   phone: string;
   whatsapp: string;
   publicEmail: string;
-  socialLinks: { label: string; url: string }[];
+  website?: string;
+  socialLinks: { platform?: Platform; label: string; url: string }[];
+  personalVersion?: number;
+  recoveryVersion?: number;
   recoveryName: string;
   recoveryPhone: string;
   recoveryWhatsapp: string;

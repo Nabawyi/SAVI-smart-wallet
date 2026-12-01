@@ -78,6 +78,20 @@ See the [Phase 4 administrator guide](phase-4-admin.md) for the operational work
 
 All four routes require a valid Firebase ID token and a verified email. Only the wallet list accepts a query parameter. The POST returns HTTP 422 `INVALID_PIN` after recording a failed guess, HTTP 429 `RATE_LIMITED` with `Retry-After` when a lock applies, or HTTP 409 `CONFLICT` for an ineligible wallet or exhausted transaction contention. On a conflict or a lost response, check status before another PIN entry. See the [Phase 5 activation guide](phase-5-activation.md).
 
+### Phase 6 customer profile contracts
+
+All three routes require a verified Firebase account. The Worker reads the verified subject to find the profile, and it sets `Cache-Control: no-store` for both success and error responses. Profile reads return `personal`, `recovery`, `eligible`, `versions`, and `readiness`. A verified account without an activated wallet can read its own profile view and receives HTTP 403 `PROFILE_INELIGIBLE` on a save.
+
+| Method and route | Input and success data |
+| --- | --- |
+| `GET /api/me/profile` | Returns the profile view. The sole optional query `overview=1` adds `counts.total`, `counts.enabled`, `counts.disabled`, and up to four owned-wallet summaries. |
+| `PATCH /api/me/profile/personal` | JSON with the current personal `version` and one or more editable fields, `fullName`, `professionalTitle`, `bio`, `phone`, `whatsapp`, `publicEmail`, `website`, or `socialLinks`. Each link has `platform`, `label`, and `url`. Returns the updated profile view. |
+| `PATCH /api/me/profile/recovery` | JSON with the current recovery `version` and one or more of `recoveryPhone`, `recoveryWhatsapp`, or `rewardMessage`. Returns the updated profile view. |
+
+Omitted fields stay at their saved values. An empty optional string or empty link array clears that value. Unexpected properties and invalid fields return HTTP 400. An oversized body returns HTTP 413. A stale version returns HTTP 409 and the caller can reload and review. The persistent account limit returns HTTP 429 with `Retry-After`. The wallet list's first-page total uses a Firestore aggregation. Subsequent pages retain cursor-based pagination.
+
+Public card endpoints continue to return wallet state only. For field limits and settings behavior, see the [Phase 6 dashboard guide](phase-6-customer-dashboard.md).
+
 ## Tests and structure
 
 Run `npm run typecheck`, `npm test`, and `npm run build`. With Java and Firebase CLI installed, run `firebase emulators:exec --only auth,firestore --project demo-savi "npm run test:emulator"`. The Worker router is in `worker/src/index.ts`, authorization in `authorization.ts`, and the backend Firestore client and value codecs in `worker/src/firebase/`.

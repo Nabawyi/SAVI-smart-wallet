@@ -11,8 +11,9 @@ import { probeFirestore } from '../worker/src/firebase/firestore';
 import { createFirestore } from '../worker/src/firebase/client';
 import type { Write } from '../worker/src/firebase/client';
 import { createPinSecurity, generateWalletId } from '../worker/src/security/pins';
-import { pinLimitKeys, recordPinFailure } from '../worker/src/security/rateLimits';
+import { pinLimitKeys, profileWriteKey, recordPinFailure } from '../worker/src/security/rateLimits';
 import { createApi } from '../worker/src/index';
+import type { DashboardView, ProfileView } from '../shared/profile';
 import { walletIdPattern } from '../shared/wallets';
 import type { AdminWallet, OwnedWalletPage, WalletPage, WalletStats } from '../shared/wallets';
 
@@ -267,6 +268,32 @@ function activationApi(db: ReturnType<typeof emulatorDb>) {
   };
 }
 
+async function overlapFirestoreRead(
+  pendingRequest: (db: ReturnType<typeof emulatorDb>) => Promise<Response>,
+  competingRequest: () => Promise<Response>,
+  competingStatus = 200,
+) {
+  let reached!: () => void;
+  let release!: () => void;
+  const beforeRead = new Promise<void>((resolve) => { reached = resolve; });
+  const canRead = new Promise<void>((resolve) => { release = resolve; });
+  let pausedOnce = false;
+  const paused = emulatorDb(async (url) => {
+    if (pausedOnce || !url.pathname.endsWith(':batchGet')) return;
+    pausedOnce = true;
+    reached();
+    await canRead;
+  });
+  const pending = pendingRequest(paused);
+  try {
+    await Promise.race([beforeRead, pending.then(() => { throw new Error('Expected a transaction read'); })]);
+    expect((await competingRequest()).status).toBe(competingStatus);
+  } finally {
+    release();
+  }
+  return pending;
+}
+
 test('Phase 5 activates only for verified users, consumes the PIN atomically and restricts the receipt to its owner', async () => {
   const calls: string[] = [];
   const db = emulatorDb((url) => { calls.push(url.pathname.slice(url.pathname.lastIndexOf('documents') + 'documents'.length)); });
@@ -349,9 +376,13 @@ test('Phase 5 persists independent wallet and account locks through regeneration
   await emulatorAdmin(administrator);
   const api = activationApi(db);
   for (const uid of [first, first, second]) expect((await api.submit(id, uid, wrongActivationPin)).status).toBe(422);
-  const attempts = await Promise.all([api.submit(id, second, wrongActivationPin), api.submit(id, second, wrongActivationPin)]);
-  expect(attempts.map((response) => response.status).sort()).toEqual([422, 429]);
-  expect(Number(attempts.find((response) => response.status === 429)?.headers.get('Retry-After'))).toBeGreaterThan(0);
+  const locked = await overlapFirestoreRead(
+    (client) => activationApi(client).submit(id, second, wrongActivationPin),
+    () => api.submit(id, second, wrongActivationPin),
+    422,
+  );
+  expect(locked.status).toBe(429);
+  expect(Number(locked.headers.get('Retry-After'))).toBeGreaterThan(0);
   const [walletKey, accountKey] = await pinLimitKeys(id, first);
   expect(await db.read('rateLimits', walletKey)).toMatchObject({ count: 5, lockedUntil: expect.any(String) });
   expect(await db.read('rateLimits', accountKey)).toMatchObject({ count: 2, lockedUntil: null });
@@ -394,43 +425,22 @@ test('Phase 5 competing claims and administrator actions preserve one owner and 
   const second = generateWalletId();
   const administrator = generateWalletId();
   await emulatorAdmin(administrator);
+  const regenerate = (id: string) => api.call(`/api/admin/wallets/${id}/regenerate-pin`, administrator, 'POST', { confirm: true, pinVersion: 1 });
+  const disable = (id: string) => api.call(`/api/admin/wallets/${id}/availability`, administrator, 'PATCH', { isEnabled: false, confirm: true });
+  const whileWaitingOnRead = (run: (paused: ReturnType<typeof activationApi>) => Promise<Response>, competing: () => Promise<Response>) =>
+    overlapFirestoreRead((client) => run(activationApi(client)), competing);
   const contested = await activationWallet(db);
-  const claims = await Promise.all([api.submit(contested, first), api.submit(contested, second)]);
-  const winner = claims.findIndex((response) => response.status === 200);
-  expect(claims.map((response) => response.status).sort()).toEqual([200, 409]);
-  expect((await db.read('wallets', contested))?.ownerUid).toBe(winner === 0 ? first : second);
+  const conflictingClaim = await whileWaitingOnRead((paused) => paused.submit(contested, first), () => api.submit(contested, second));
+  expect(conflictingClaim.status).toBe(409);
+  expect((await db.read('wallets', contested))?.ownerUid).toBe(second);
   expect((await db.read('activationSecrets', contested))?.consumed).toBe(true);
 
   const repeated = await activationWallet(db);
-  const sameAccount = await Promise.all([api.submit(repeated, first), api.submit(repeated, first)]);
-  expect(sameAccount.map((response) => response.status)).toEqual([200, 200]);
+  const sameAccount = await whileWaitingOnRead((paused) => paused.submit(repeated, first), () => api.submit(repeated, first));
+  expect(sameAccount.status).toBe(200);
   const singleWallet = await db.read('wallets', repeated);
   expect(singleWallet?.ownerUid).toBe(first);
   expect((await db.read('activationSecrets', repeated))?.consumedAt).toBe(singleWallet?.activatedAt);
-
-  const regenerate = (id: string) => api.call(`/api/admin/wallets/${id}/regenerate-pin`, administrator, 'POST', { confirm: true, pinVersion: 1 });
-  const disable = (id: string) => api.call(`/api/admin/wallets/${id}/availability`, administrator, 'PATCH', { isEnabled: false, confirm: true });
-  const whileWaitingOnRead = async (run: (paused: ReturnType<typeof activationApi>) => Promise<Response>, competing: () => Promise<Response>) => {
-    let reached!: () => void;
-    let release!: () => void;
-    const beforeRead = new Promise<void>((resolve) => { reached = resolve; });
-    const canRead = new Promise<void>((resolve) => { release = resolve; });
-    let pausedOnce = false;
-    const paused = activationApi(emulatorDb(async (url) => {
-      if (pausedOnce || !url.pathname.endsWith(':batchGet')) return;
-      pausedOnce = true;
-      reached();
-      await canRead;
-    }));
-    const pending = run(paused);
-    try {
-      await Promise.race([beforeRead, pending.then(() => { throw new Error('Expected a transaction read'); })]);
-      expect((await competing()).status).toBe(200);
-    } finally {
-      release();
-    }
-    return pending;
-  };
 
   const regeneratedFirst = await activationWallet(db);
   expect((await whileWaitingOnRead((paused) => paused.submit(regeneratedFirst, first), () => regenerate(regeneratedFirst))).status).toBe(422);
@@ -580,22 +590,22 @@ test('Phase 5 activation preserves the QR destination through registration and r
   let posts = 0;
   let recoveryReads = 0;
   let lostResponse = false;
-  let rejectFirstWalletList = true;
+  let rejectFirstDashboard = true;
   await page.setViewportSize({ width: 320, height: 720 });
   await page.route('**/api/**', async (intercept) => {
     const incoming = intercept.request();
-    const path = new URL(incoming.url()).pathname;
+    const { pathname: path, search } = new URL(incoming.url());
     const emulatorToken = (await incoming.allHeaders()).authorization?.replace(/^Bearer /, '');
     const claims = emulatorToken ? decodeJwt(emulatorToken) : null;
     // The Auth emulator issues unsigned tokens. The Worker suite separately checks signed tokens.
     const uid = claims?.aud === 'demo-savi' && claims.email === email && claims.email_verified === true
       ? claims.sub ?? null : null;
-    if (path === '/api/me/wallets' && rejectFirstWalletList) {
-      rejectFirstWalletList = false;
+    if (path === '/api/me/profile' && search === '?overview=1' && rejectFirstDashboard) {
+      rejectFirstDashboard = false;
       await intercept.fulfill({ status: 503, json: { success: false, error: { code: 'UNAVAILABLE' } } });
       return;
     }
-    const response = await api.call(path, uid, incoming.method(), incoming.postDataJSON() ?? undefined);
+    const response = await api.call(path + search, uid, incoming.method(), incoming.postDataJSON() ?? undefined);
     if (path.endsWith('/activate')) {
       posts++;
       if (response.ok) {
@@ -661,6 +671,308 @@ test('Phase 5 activation preserves the QR destination through registration and r
   await page.getByRole('link', { name: ar.activation.viewCard }).click();
   await expect(page.getByRole('heading', { name: ar.card.activatedTitle })).toBeVisible();
   await expect(page.getByText(email)).toHaveCount(0);
+});
+
+async function ownedProfileFixture(db: ReturnType<typeof emulatorDb>, uid: string, isEnabled: boolean) {
+  const id = generateWalletId();
+  await db.commit([{
+    kind: 'create', collection: 'wallets', id,
+    data: { publicId: id, ownerUid: uid, lifecycleStatus: 'activated', mode: 'personal', isEnabled,
+      batchId: null, batchLabel: 'Phase 6 emulator fixture', pinStatus: 'consumed', pinVersion: 1 },
+    serverTimes: ['createdAt', 'activatedAt', 'updatedAt'],
+  }]);
+  return id;
+}
+
+test('Phase 6 profile persistence is owner-only, separates sections, and keeps profiles off public cards', async () => {
+  const db = emulatorDb();
+  const { call } = activationApi(db);
+  const uid: string = randomUUID();
+  const outsider = randomUUID();
+  const root = '/api/me/profile';
+  const profile = async (path = root, account = uid) => (await (await call(path, account)).json()).data as ProfileView;
+  const patch = (section: string, data: object, account = uid) => call(`${root}/${section}`, account, 'PATCH', data);
+  expect((await call(root, null)).status).toBe(401);
+  expect((await call(root, 'unverified')).status).toBe(403);
+  expect((await patch('personal', { fullName: 'Local fixture', version: 0 }, 'unverified')).status).toBe(403);
+  expect((await patch('recovery', { rewardMessage: '', version: 0 }, outsider)).status).toBe(403);
+  expect(await profile()).toMatchObject({
+    eligible: false, personal: { fullName: '', publicEmail: '', socialLinks: [] },
+    recovery: { recoveryPhone: '', rewardMessage: '' }, versions: { personal: 0, recovery: 0 },
+  });
+  expect(await db.read('users', uid)).toBeNull();
+  expect(await db.read('users', outsider)).toBeNull();
+  expect((await call(root + '?uid=' + uid, outsider)).status).toBe(400);
+  expect((await call(root + '?overview=1&overview=1', uid)).status).toBe(400);
+
+  // A disabled wallet is sufficient for eligibility and remains unchanged after profile saves.
+  const disabled = await ownedProfileFixture(db, uid, false);
+  const walletBefore = await db.read('wallets', disabled);
+  const initial = await call(root + '?overview=1', uid);
+  expect(initial.status).toBe(200);
+  expect(initial.headers.get('Cache-Control')).toBe('no-store');
+  expect((await initial.json()).data).toMatchObject({
+    eligible: true, counts: { total: 1, enabled: 0, disabled: 1 },
+    wallets: [expect.objectContaining({ publicId: disabled })],
+  });
+  for (const data of [
+    { uid }, { isAdmin: true }, { version: '0' }, { fullName: '' }, { bio: 'a'.repeat(321) },
+    { website: 'javascript:alert(1)' }, { website: 'https://example.test@another.test/' },
+    { website: 'data:text/html,test' }, { website: 'file:///tmp/test' },
+    { phone: '01000000000' }, { publicEmail: 'invalid@example' },
+    { socialLinks: [{ platform: 'instagram', label: 'Fixture', url: 'https://instagram.com.example.test/profile' }] },
+    { socialLinks: [{ platform: 'instagram', label: 'Fixture', url: 'https://instagram.com/profile', hidden: true }] },
+  ]) {
+    expect((await patch('personal', { version: 0, fullName: 'Local fixture', ...data })).status).toBe(400);
+  }
+  expect((await patch('personal', { version: 0, fullName: 'Local fixture', bio: 'a'.repeat(17000) })).status).toBe(413);
+  expect(await db.read('users', uid)).toBeNull();
+  const response = await patch('personal', { version: 0, fullName: '  اسم تجريبي  ', phone: '+١ (٢٠٢) ٥٥٥-٠١٠٠',
+    bio: '<img src=x onerror=alert(1)>', website: 'https://EXAMPLE.TEST', publicEmail: 'contact@example.test',
+    socialLinks: [{ platform: 'instagram', label: 'Fixture', url: 'https://www.instagram.com/fixture' }] });
+  expect(response.status).toBe(200);
+  expect(response.headers.get('Cache-Control')).toBe('no-store');
+  expect((await response.json()).data).toMatchObject({
+    personal: { fullName: 'اسم تجريبي', phone: '+12025550100', website: 'https://example.test/', bio: '<img src=x onerror=alert(1)>' },
+    readiness: { personal: true, recovery: false }, versions: { personal: 1, recovery: 0 },
+  });
+  const created = await db.read('users', uid);
+  expect(Number.isFinite(Date.parse(created?.createdAt ?? ''))).toBe(true);
+  expect(created?.updatedAt).toBe(created?.createdAt);
+  expect((await patch('recovery', { version: 0, recoveryPhone: '+12025550101', rewardMessage: 'Local fixture reward' })).status).toBe(200);
+  const enabled = await ownedProfileFixture(db, uid, true);
+  const overview = (await (await call(root + '?overview=1', uid)).json()).data as DashboardView;
+  expect(overview.counts).toEqual({ total: 2, enabled: 1, disabled: 1 });
+  expect(overview.wallets.map(({ publicId }) => publicId).sort()).toEqual([enabled, disabled].sort());
+  expect(overview.readiness).toEqual({ personal: true, recovery: true });
+  expect((await patch('personal', { version: 1, website: '', publicEmail: '', socialLinks: [] })).status).toBe(200);
+  expect((await patch('personal', { version: 1, fullName: 'Stale fixture' })).status).toBe(409);
+  expect((await patch('recovery', { version: 1, rewardMessage: '' })).status).toBe(200);
+  const saved = await profile();
+  expect(saved).toMatchObject({ personal: { fullName: 'اسم تجريبي', website: '', publicEmail: '', socialLinks: [] },
+    recovery: { recoveryPhone: '+12025550101', rewardMessage: '' }, versions: { personal: 2, recovery: 2 } });
+  const updated = await db.read('users', uid);
+  expect(updated?.createdAt).toBe(created?.createdAt);
+  expect(updated?.updatedAt).not.toBe(created?.updatedAt);
+  expect(updated?.rewardEnabled).toBe(false);
+  expect(await db.read('wallets', disabled)).toEqual(walletBefore);
+  expect(await db.read('wallets', enabled)).toMatchObject({ ownerUid: uid, lifecycleStatus: 'activated', pinStatus: 'consumed' });
+  const rows = await fetch(`${firestore}/v1/projects/demo-savi/databases/(default)/documents:runQuery`, {
+    method: 'POST', headers: { Authorization: 'Bearer owner', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ structuredQuery: { from: [{ collectionId: 'users' }],
+      where: { fieldFilter: { field: { fieldPath: 'uid' }, op: 'EQUAL', value: { stringValue: uid } } } } }),
+  });
+  expect(rows.status).toBe(200);
+  expect((await rows.json() as { document?: { name: string } }[]).flatMap(({ document }) => document ? [document.name] : []))
+    .toEqual([`projects/demo-savi/databases/(default)/documents/users/${uid}`]);
+  await emulatorAdmin(outsider);
+  expect((await call('/api/admin/health', outsider)).status).toBe(200);
+  expect((await patch('personal', { uid, version: 2, fullName: 'Not the owner' }, outsider)).status).toBe(400);
+  expect(await profile(root, outsider)).toMatchObject({ eligible: false, personal: { fullName: '' } });
+  expect((await call('/api/me/wallets/' + enabled, outsider)).status).toBe(403);
+  const card = await call('/api/cards/' + enabled, null);
+  expect(card.status).toBe(200);
+  expect((await card.json()).data).toEqual({ state: 'activated' });
+  expect(Object.keys(saved).sort()).toEqual(['eligible', 'personal', 'readiness', 'recovery', 'versions']);
+  expect(JSON.stringify(saved)).not.toContain('fixture@example.test');
+});
+
+test('Phase 6 concurrent writes preserve both profile sections and enforce the durable account limit', async () => {
+  const owner = randomUUID();
+  const db = emulatorDb();
+  await ownedProfileFixture(db, owner, true);
+  const save = (section: string, version: number, data: object, client = emulatorDb()) =>
+    activationApi(client).call(`/api/me/profile/${section}`, owner, 'PATCH', { version, ...data });
+  const stale = await overlapFirestoreRead(
+    (paused) => save('personal', 0, { fullName: 'First fixture' }, paused),
+    () => save('personal', 0, { fullName: 'Second fixture' }),
+  );
+  expect(stale.status).toBe(409);
+  expect(await db.read('users', owner)).toMatchObject({ personalVersion: 1, fullName: 'Second fixture' });
+  const separate = await overlapFirestoreRead(
+    (paused) => save('personal', 1, { professionalTitle: 'Fixture title' }, paused),
+    () => save('recovery', 0, { recoveryWhatsapp: '+12025550102' }),
+  );
+  expect(separate.status).toBe(200);
+  const record = await db.read('users', owner);
+  expect(record).toMatchObject({ personalVersion: 2, recoveryVersion: 1,
+    professionalTitle: 'Fixture title', recoveryWhatsapp: '+12025550102' });
+  const key = await profileWriteKey(owner);
+  expect((await db.read('rateLimits', key))?.count).toBe(3);
+  await db.commit([{ kind: 'patch', collection: 'rateLimits', id: key, data: { count: 11 }, serverTimes: ['windowStartedAt'] }]);
+  expect((await save('recovery', 1, { rewardMessage: 'Fixture reward' })).status).toBe(200);
+  const limited = await save('recovery', 2, { rewardMessage: 'Unexpected save' });
+  expect(limited.status).toBe(429);
+  expect(Number(limited.headers.get('Retry-After'))).toBeGreaterThan(0);
+  expect((await db.read('rateLimits', key))?.count).toBe(12);
+  expect(await db.read('users', owner)).toMatchObject({ recoveryVersion: 2, rewardMessage: 'Fixture reward' });
+});
+
+test('Phase 6 adapts a legacy user record and preserves unrelated fields on a partial save', async () => {
+  const uid = randomUUID();
+  const db = emulatorDb();
+  await ownedProfileFixture(db, uid, true);
+  await db.create({ collection: 'users', id: uid, data: { uid, fullName: 'Legacy fixture',
+    accountEmail: 'legacy-account@example.test', recoveryName: 'Legacy recovery fixture',
+    preferredLanguage: 'ar', socialLinks: [{ label: 'Legacy link', url: 'https://example.test/page' }] },
+    serverTimes: ['createdAt', 'updatedAt'] });
+  const { call } = activationApi(db);
+  const initial = await call('/api/me/profile', uid);
+  expect(initial.status).toBe(200);
+  const { data } = await initial.json() as { data: ProfileView };
+  expect(data.versions).toEqual({ personal: 0, recovery: 0 });
+  expect(data.personal.socialLinks).toEqual([{ platform: 'custom', label: 'Legacy link', url: 'https://example.test/page' }]);
+  expect(JSON.stringify(data)).not.toContain('legacy-account@example.test');
+  const result = await call('/api/me/profile/recovery', uid, 'PATCH', { version: 0, recoveryPhone: '+12025550101' });
+  expect(result.status).toBe(200);
+  expect(await db.read('users', uid)).toMatchObject({
+    fullName: 'Legacy fixture', recoveryName: 'Legacy recovery fixture', accountEmail: 'legacy-account@example.test',
+    preferredLanguage: 'ar', socialLinks: [{ label: 'Legacy link', url: 'https://example.test/page' }],
+    recoveryPhone: '+12025550101', recoveryVersion: 1,
+  });
+});
+
+test('Phase 6 verified owner edits private profiles and navigates paginated wallets on mobile', async ({ page, request }) => {
+  test.setTimeout(90_000);
+  const email = `${randomUUID()}@example.test`;
+  const created = await request.post(`${identity}/accounts:signUp?key=demo-api-key`, {
+    data: { email, password, returnSecureToken: true, displayName: 'Private Auth fixture' },
+  });
+  expect(created.status()).toBe(200);
+  const { localId, idToken } = await created.json() as { localId: string; idToken: string };
+  expect((await request.post(`${identity}/accounts:sendOobCode?key=demo-api-key`, {
+    data: { requestType: 'VERIFY_EMAIL', idToken },
+  })).status()).toBe(200);
+  const code = await actionCode(request, email, 'VERIFY_EMAIL');
+  expect((await request.post(`${identity}/accounts:update?key=demo-api-key`, { data: { oobCode: code } })).status()).toBe(200);
+
+  const localDb = emulatorDb();
+  const ids = await Promise.all(Array.from({ length: 13 }, (_, index) => ownedProfileFixture(localDb, localId, index !== 0)));
+  const api = activationApi(localDb);
+  let releaseOverview!: () => void;
+  const wait = new Promise<void>((resolve) => { releaseOverview = resolve; });
+  await page.route('**/api/**', async (intercept) => {
+    const incoming = intercept.request();
+    const { pathname, search } = new URL(incoming.url());
+    const token = (await incoming.allHeaders()).authorization?.replace(/^Bearer /, '');
+    const claims = token ? decodeJwt(token) : null;
+    // Signed Firebase tokens are checked in the Worker suite. These unsigned claims are Auth emulator fixtures only.
+    const uid = claims?.aud === 'demo-savi' && claims.sub === localId && claims.email_verified === true ? localId : null;
+    if (pathname === '/api/me/profile' && search === '?overview=1') await wait;
+    const response = await api.call(pathname + search, uid, incoming.method(), incoming.postDataJSON() ?? undefined);
+    await intercept.fulfill({ status: response.status, headers: Object.fromEntries(response.headers), body: await response.text() });
+  });
+  await page.setViewportSize({ width: 320, height: 740 });
+  await page.goto('/dashboard/profile');
+  await expect(page).toHaveURL(/\/login\?next=/);
+  expect(new URL(page.url()).searchParams.get('next')).toBe('/dashboard/profile');
+  await page.getByLabel(en.auth.email).fill(email);
+  await page.getByLabel(en.auth.password).fill(password);
+  await page.getByRole('button', { name: en.common.signIn }).click();
+  await expect(page).toHaveURL(/\/dashboard\/profile$/);
+  await expect(page.getByLabel(en.dashboard.fields.fullName)).toBeEmpty();
+  await expect(page.getByLabel(en.dashboard.fields.publicEmail)).toBeEmpty();
+  const main = page.getByRole('main');
+  const nav = page.getByRole('navigation', { name: en.dashboard.navigation });
+  const htmlText = '<img src=x onerror=alert(1)>';
+  const save = () => main.getByRole('button', { name: en.dashboard.save }).click();
+  await page.getByLabel(en.dashboard.fields.phone).fill('123');
+  await save();
+  await expect(page.getByText(en.dashboard.validation.phone)).toBeVisible();
+  await page.getByLabel(en.dashboard.fields.fullName).fill('اسم تجريبي');
+  await page.getByLabel(en.dashboard.fields.bio).fill(htmlText);
+  await page.getByLabel(en.dashboard.fields.phone).fill('+12025550100');
+  await page.getByLabel(en.dashboard.fields.website).fill('https://example.test');
+  await main.getByRole('button', { name: en.dashboard.addLink }).click();
+  await page.getByLabel(en.dashboard.platform).selectOption('instagram');
+  await page.getByLabel(en.dashboard.linkLabel).fill('Fixture link');
+  await page.getByLabel(en.dashboard.linkUrl).fill('https://www.instagram.com/fixture');
+  await save();
+  await expect(main.getByRole('status')).toHaveText(en.dashboard.saved);
+  await page.getByLabel(en.dashboard.fields.bio).fill('Discard this fixture draft');
+  await nav.getByRole('link', { name: en.dashboard.recovery }).click();
+  await expect(page.getByRole('button', { name: en.dashboard.stay })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.getByLabel(en.dashboard.fields.bio)).toHaveValue('Discard this fixture draft');
+  await nav.getByRole('link', { name: en.dashboard.recovery }).click();
+  await main.getByRole('button', { name: en.dashboard.leave }).click();
+  const recoveryPhone = page.getByLabel(en.dashboard.fields.recoveryPhone);
+  await expect(recoveryPhone).toBeEmpty();
+  await main.getByRole('button', { name: en.dashboard.copyPhone }).click();
+  await expect(recoveryPhone).toHaveValue('+12025550100');
+  await recoveryPhone.fill('+12025550101');
+  await page.getByLabel(en.dashboard.fields.rewardMessage).fill('Local reward fixture');
+  await save();
+  await expect(main.getByRole('status')).toHaveText(en.dashboard.saved);
+  await page.reload();
+  await expect(recoveryPhone).toHaveValue('+12025550101');
+  const competing = await api.call('/api/me/profile/recovery', localId, 'PATCH', { version: 1, recoveryWhatsapp: '+12025550102' });
+  expect(competing.status).toBe(200);
+  await recoveryPhone.fill('+12025550103');
+  await save();
+  await expect(main.getByRole('alert')).toHaveText(en.dashboard.conflict);
+  await main.getByRole('button', { name: en.dashboard.reload }).click();
+  await expect(recoveryPhone).toHaveValue('+12025550101');
+  await expect(page.getByLabel(en.dashboard.fields.recoveryWhatsapp)).toHaveValue('+12025550102');
+
+  await nav.getByRole('link', { name: en.dashboard.preview }).click();
+  await expect(main.getByText(en.dashboard.privateNote)).toBeVisible();
+  await expect(main.getByText(htmlText, { exact: true })).toBeVisible();
+  await expect(main.locator('img')).toHaveCount(0);
+  await expect(main.getByRole('link', { name: 'Fixture link' })).toHaveAttribute('href', 'https://www.instagram.com/fixture');
+  await expect(main.getByRole('link', { name: en.dashboard.call })).toHaveAttribute('href', 'tel:+12025550100');
+  await expect(main.getByText('Local reward fixture')).toHaveCount(0);
+  await main.getByRole('radio', { name: en.dashboard.personalPreview }).focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(main.getByRole('radio', { name: en.dashboard.recoveryPreview })).toBeChecked();
+  await expect(main.getByRole('link', { name: en.dashboard.call })).toHaveAttribute('href', 'tel:+12025550101');
+  await expect(main.getByText('Local reward fixture')).toBeVisible();
+  await expect(main.getByText('اسم تجريبي', { exact: true })).toHaveCount(0);
+  await expect(main.getByText(email)).toHaveCount(0);
+
+  await nav.getByRole('link', { name: en.dashboard.overview }).click();
+  await expect(main.getByRole('status')).toHaveText(en.auth.working);
+  releaseOverview();
+  await expect(main.locator('.customer-metrics dd')).toHaveText(['13', '12', '1']);
+  await expect(main.locator('.customer-wallet-list li')).toHaveCount(4);
+  await nav.getByRole('link', { name: en.wallets.title }).click();
+  await expect(main.locator('.customer-wallet-list li')).toHaveCount(12);
+  await expect(main.getByText(en.wallets.total.replace('{{total}}', '13'))).toBeVisible();
+  await main.getByRole('button', { name: en.wallets.more }).click();
+  await expect(main.locator('.customer-wallet-list li')).toHaveCount(13);
+  const wallet = main.locator('.customer-wallet-list li').filter({ hasText: ids[0]! });
+  const expectedUrl = await wallet.getByRole('link', { name: en.activation.viewCard }).getAttribute('href');
+  expect(expectedUrl).toMatch(new RegExp(`^http://127\\.0\\.0\\.1:[0-9]+/c/${ids[0]}$`));
+  await wallet.getByRole('link', { name: en.dashboard.walletDetails }).click();
+  await expect(main.getByText(en.wallets.disabled, { exact: true })).toBeVisible();
+  const qr = main.getByRole('img', { name: en.dashboard.qrAlt });
+  await expect(qr).toBeVisible();
+  const bitmap = await qr.evaluate(async (element: HTMLImageElement) => {
+    await element.decode();
+    const canvas = document.createElement('canvas');
+    canvas.width = element.naturalWidth;
+    canvas.height = element.naturalHeight;
+    const context = canvas.getContext('2d')!;
+    context.drawImage(element, 0, 0);
+    return { width: canvas.width, height: canvas.height, data: Array.from(context.getImageData(0, 0, canvas.width, canvas.height).data) };
+  });
+  expect(jsQR(new Uint8ClampedArray(bitmap.data), bitmap.width, bitmap.height)?.data).toBe(expectedUrl);
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  await main.getByRole('button', { name: en.dashboard.copyQr }).click();
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(expectedUrl);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+
+  await nav.getByRole('link', { name: en.dashboard.settings }).click();
+  await expect(main.getByText(email)).toBeVisible();
+  await expect(main.getByText(en.dashboard.passwordProvider)).toBeVisible();
+  await expect(main.getByRole('link', { name: en.auth.forgot })).toHaveAttribute('href', '/forgot-password?next=%2Fdashboard%2Fsettings');
+  await expect(page.locator('html')).toHaveAttribute('dir', 'ltr');
+  await main.getByRole('combobox', { name: en.dashboard.language }).selectOption('ar');
+  await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
+  await expect(main.getByRole('heading', { name: ar.dashboard.settings })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  await main.getByRole('button', { name: ar.auth.logout }).click();
+  await expect(page).toHaveURL(/\/login\?next=/);
 });
 
 test('Phase 4 Worker authorization, aggregation, idempotency and PIN transactions use real emulator records', async () => {

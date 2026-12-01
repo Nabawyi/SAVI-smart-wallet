@@ -1,6 +1,8 @@
 import { isAdmin, requireAdmin, requireAuth, requireVerifiedEmail, requireWalletOwner } from './authorization';
 import { activateWallet, activationStatus } from './activation';
 import { ownedWallets, ownedWalletSummary } from './ownedWallets';
+import { readDashboard, readProfile, saveProfile } from './profile';
+import type { ProfileSection } from '../../shared/profile';
 import { serviceAccount } from './env';
 import type { Env } from './env';
 import { createFirestore, FirestoreError } from './firebase/client';
@@ -31,10 +33,11 @@ export function createApi(verify = verifyFirebaseToken, connect = firestore) {
     const activation = /^\/api\/wallets\/([^/]+)\/activation$/.exec(path);
     const card = /^\/api\/cards\/([^/]+)(\/activate)?$/.exec(path);
     const customer = /^\/api\/me\/wallets(?:\/([^/]+))?$/.exec(path);
+    const profile = /^\/api\/me\/profile(?:\/(personal|recovery))?$/.exec(path);
     const generate = path === '/api/admin/wallets/generate';
     const admin = wallet || ['/api/admin/health', '/api/admin/stats', '/api/admin/wallets'].includes(path);
-    if (!admin && !card && !activation && !customer && path !== '/api/health' && path !== '/api/me') return failure('NOT_FOUND');
-    const method = wallet?.[2] === 'availability' ? 'PATCH' : generate || wallet?.[2] || card?.[2] ? 'POST' : 'GET';
+    if (!admin && !card && !activation && !customer && !profile && path !== '/api/health' && path !== '/api/me') return failure('NOT_FOUND');
+    const method = wallet?.[2] === 'availability' || profile?.[1] ? 'PATCH' : generate || wallet?.[2] || card?.[2] ? 'POST' : 'GET';
     if (request.method !== method) return failure('METHOD_NOT_ALLOWED', { allowedMethod: method });
 
     try {
@@ -44,6 +47,16 @@ export function createApi(verify = verifyFirebaseToken, connect = firestore) {
       }
       if (path === '/api/health') return success({ status: 'ok' });
       const identity = await requireAuth(request, env.FIREBASE_PROJECT_ID, verify);
+      if (profile) {
+        requireVerifiedEmail(identity);
+        if (profile[1]) {
+          if (searchParams.size) return invalid();
+          return success(await saveProfile(connect(env), identity.uid, profile[1] as ProfileSection, request));
+        }
+        if (searchParams.size === 0) return success(await readProfile(connect(env), identity.uid));
+        if (searchParams.size === 1 && searchParams.get('overview') === '1') return success(await readDashboard(connect(env), identity.uid));
+        return invalid();
+      }
       if (activation || card) {
         requireVerifiedEmail(identity);
         if (searchParams.size) return invalid();
@@ -97,7 +110,7 @@ export function createApi(verify = verifyFirebaseToken, connect = firestore) {
         console.warn('savi.backend_unavailable', { endpoint, ...error.diagnostic });
         return failure('UNAVAILABLE');
       }
-      if (error instanceof ApiError) return failure(error.code);
+      if (error instanceof ApiError) return failure(error.code, { retryAfterSeconds: error.retryAfterSeconds });
       if (error instanceof FirestoreError) return failure(error.code === 'UNAVAILABLE' ? 'UNAVAILABLE' : 'CONFLICT');
       return failure('INTERNAL');
     }

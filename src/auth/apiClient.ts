@@ -1,6 +1,7 @@
 import { firebaseAuth } from '../config/firebase';
 import { activationStates, walletIdPattern } from '../../shared/wallets';
-import type { ActivationState, CardState, OwnedWalletPage } from '../../shared/wallets';
+import type { ActivationState, CardState, OwnedWallet, OwnedWalletPage } from '../../shared/wallets';
+import type { DashboardView, ProfileSection, ProfileSections, ProfileView } from '../../shared/profile';
 
 type Me = { uid: string; email: string | null; emailVerified: boolean; displayName: string | null; isAdmin: boolean };
 type Result = { '/api/me': Me; '/api/admin/health': { status: 'ok'; firestore: 'reachable' } };
@@ -50,6 +51,23 @@ export async function submitActivationPin(id: string, pin: string, signal: Abort
 export function myWallets(cursor: string | null, signal: AbortSignal) {
   const query = cursor ? `?${new URLSearchParams({ cursor })}` : '';
   return authenticatedRequest<OwnedWalletPage>(`/api/me/wallets${query}`, { signal });
+}
+
+export function myWallet(id: string, signal: AbortSignal) {
+  if (!walletIdPattern.test(id)) throw new ApiClientError(400, 'BAD_REQUEST');
+  return authenticatedRequest<OwnedWallet>(`/api/me/wallets/${id}`, { signal });
+}
+
+export function myDashboard(signal: AbortSignal) {
+  return authenticatedRequest<DashboardView>('/api/me/profile?overview=1', { signal });
+}
+
+export function myProfile(signal: AbortSignal) {
+  return authenticatedRequest<ProfileView>('/api/me/profile', { signal });
+}
+
+export function updateProfile<T extends ProfileSection>(section: T, body: ProfileSections[T] & { version: number }, signal: AbortSignal) {
+  return authenticatedRequest<ProfileView>(`/api/me/profile/${section}`, { method: 'PATCH', body, signal });
 }
 
 async function authenticatedRequest<T>(path: string, options: { method?: 'POST' | 'PATCH'; body?: object; signal?: AbortSignal }) {

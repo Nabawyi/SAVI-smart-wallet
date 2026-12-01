@@ -16,14 +16,14 @@ function BrandLink() {
   );
 }
 
-function LanguageSwitcher() {
+export function LanguageSwitcher({ label }: { label?: string }) {
   const { i18n, t } = useTranslation();
 
   return (
     <div className="language-switcher">
       <Globe2 size={16} aria-hidden="true" />
       <select
-        aria-label={t('common.language')}
+        aria-label={label ?? t('common.language')}
         value={i18n.resolvedLanguage ?? 'en'}
         onChange={(event) => void i18n.changeLanguage(event.currentTarget.value)}
       >

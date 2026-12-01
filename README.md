@@ -27,7 +27,10 @@ Keep the Firebase web app's original `AUTH_DOMAIN` and leave `VITE_FIREBASE_AUTH
 | `/login`, `/register`, `/forgot-password` | Firebase Auth forms when configured |
 | `/verify-email`, `/auth/action` | Email verification and password reset action handling |
 | `/c/:publicId`, `/activate/:publicId` | Wallet state and verified-account activation for generated cards |
-| `/dashboard` | Verified account and read-only My Wallets list |
+| `/dashboard` | Verified account overview with wallet totals and profile readiness |
+| `/dashboard/wallets`, `/dashboard/wallets/:publicId` | Owned-wallet list, details, and permanent QR preview |
+| `/dashboard/profile`, `/dashboard/recovery`, `/dashboard/preview` | Shared profile editors and private previews |
+| `/dashboard/settings` | Private identity, sign-in methods, language, and password reset |
 | `/c/demo-personal` | Fictional personal card with a link to recovery |
 | `/c/demo-personal?view=recovery` | Recovery view reached from Personal Mode |
 | `/c/demo-lost` | Lost Mode with inactive recovery actions |
@@ -58,6 +61,10 @@ Open `/admin` with a verified Firebase account and the approved administrator re
 ## Wallet activation
 
 Open a generated card's URL and follow the activation prompt. Sign in or register, verify the account's email, and enter the wallet's one-time PIN. My Wallets shows the linked wallets. Follow the [Phase 5 guide](docs/phase-5-activation.md) for the local workflow, emulator tests, and remote deployment approval gate.
+
+## Customer dashboard
+
+Open `/dashboard` with a verified Firebase account. Activate a wallet to unlock the editors. One account shares its saved personal and recovery sections across all of its wallets. The dashboard previews are private, and public cards continue to show wallet state. [Phase 6 dashboard guide](docs/phase-6-customer-dashboard.md)
 
 ## Files and configuration
 

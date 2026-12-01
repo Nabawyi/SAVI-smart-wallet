@@ -16,18 +16,24 @@ export function ownedWalletSummary(wallet: WalletDocument): OwnedWallet {
   };
 }
 
-export async function ownedWallets(db: Firestore, uid: string, params: URLSearchParams): Promise<OwnedWalletPage> {
-  const cursor = params.get('cursor');
-  if (params.size !== (cursor === null ? 0 : 1)) return invalid();
-  const after = cursor === null ? undefined : walletIdentifier(cursor);
-  const documents = await db.listOwnedWallets(uid, pageSize + 1, after);
-  const last = documents[pageSize - 1]?.id;
+export function validateOwnedDocuments(documents: Awaited<ReturnType<Firestore['listOwnedWallets']>>, uid: string) {
   if (documents.some(({ id, wallet }) => !walletIdPattern.test(id) || wallet.publicId !== id
     || wallet.ownerUid !== uid || wallet.lifecycleStatus !== 'activated')) {
     throw new BackendUnavailable('firestore', 'INVALID_RESPONSE');
   }
+}
+
+export async function ownedWallets(db: Firestore, uid: string, params: URLSearchParams): Promise<OwnedWalletPage> {
+  const cursor = params.get('cursor');
+  if (params.size !== (cursor === null ? 0 : 1)) return invalid();
+  const after = cursor === null ? undefined : walletIdentifier(cursor);
+  const [documents, total] = await Promise.all([
+    db.listOwnedWallets(uid, pageSize + 1, after),
+    after ? undefined : db.countOwnedWallets(uid),
+  ]);
+  const last = documents[pageSize - 1]?.id;
+  validateOwnedDocuments(documents, uid);
   const nextCursor = documents.length > pageSize && last ? last : null;
   const wallets = documents.slice(0, pageSize).map(({ wallet }) => ownedWalletSummary(wallet));
-  if (after) return { wallets, nextCursor };
-  return { wallets, nextCursor, total: nextCursor ? await db.countOwnedWallets(uid) : wallets.length };
+  return { wallets, nextCursor, ...(total !== undefined && { total }) };
 }

@@ -566,7 +566,7 @@ Build a simple responsive dashboard containing:
 - Welcome section.
 - My Wallets.
 - Wallet activation status.
-- Independent mode switches.
+- Independent mode switches in Phase 7.
 - Edit Personal Profile.
 - Edit Recovery Details.
 - Preview My Card.
@@ -710,6 +710,7 @@ Use a minimal database architecture.
 - phone
 - whatsapp
 - publicEmail
+- website
 - socialLinks
 - recoveryName
 - recoveryPhone
@@ -717,8 +718,12 @@ Use a minimal database architecture.
 - rewardEnabled
 - rewardMessage
 - preferredLanguage
+- personalVersion
+- recoveryVersion
 - createdAt
 - updatedAt
+
+Phase 6 stores one shared profile per verified Firebase UID, created on the first eligible save. The profile editor does not populate `accountEmail` or copy Firebase identity into the saved profile. Wallet documents continue to reference the owner through `ownerUid`.
 
 ### wallets/{publicId}
 
@@ -777,6 +782,10 @@ Suggested endpoints:
 - PATCH /api/me/profile
 - PATCH /api/me/recovery
 - GET /api/me/wallets
+- GET /api/me/wallets/:publicId
+- GET /api/me/profile
+- PATCH /api/me/profile/personal
+- PATCH /api/me/profile/recovery
 - PATCH /api/wallets/:id/mode
 - GET /api/admin/stats
 - GET /api/admin/wallets
@@ -827,9 +836,11 @@ Public:
 Customer:
 
 - /dashboard
+- /dashboard/wallets
 - /dashboard/profile
 - /dashboard/recovery
 - /dashboard/wallets/:id
+- /dashboard/preview
 - /dashboard/settings
 
 Admin:
@@ -1018,11 +1029,11 @@ Implement the wallet welcome page, authentication and verification handoff, secu
 
 Phase 6 — Customer Dashboard
 
-Implement profile management, recovery details, multiple wallets, and independent mode switches.
+Implement one shared personal and recovery profile per verified wallet owner, private previews, owner-only wallet views, and account settings. Show each wallet's mode and availability as read-only information.
 
 Phase 7 — Public Card Experience
 
-Implement Personal Mode, Lost Mode, contact actions, and location sharing.
+Implement Personal Mode, Lost Mode, independent wallet mode switches, contact actions, and location sharing.
 
 Phase 8 — Testing and Production Readiness
 

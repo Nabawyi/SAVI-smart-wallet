@@ -276,8 +276,64 @@
 .wallet-identity { display: grid; gap: .25rem; min-width: 0; overflow-wrap: anywhere; }
 .wallet-identity span, .customer-wallet-list dt { color: var(--color-silver); font-size: .875rem; }
 .wallet-identity bdi { justify-self: start; }
-.customer-wallet-list dl { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: .35rem .75rem; }
-.customer-wallet-list dd { margin: 0; overflow-wrap: anywhere; }
+.wallet-facts { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: .35rem .75rem; }
+.wallet-facts dt { color: var(--color-muted); }
+.wallet-facts dd { margin: 0; overflow-wrap: anywhere; }
+.customer-shell {
+  display: grid; align-items: start; grid-template-columns: minmax(12rem, 15rem) minmax(0, 1fr);
+  padding-block: clamp(1.5rem, 5vw, 4rem); gap: clamp(1rem, 3vw, 2.5rem);
+}
+.customer-sidebar, .customer-card, .customer-metrics > div, .customer-wallet-list li {
+  background: var(--color-surface); border: 1px solid var(--color-line); border-radius: .45rem;
+}
+.customer-sidebar { position: sticky; inset-block-start: 1rem; padding: .85rem; display: grid; gap: 1rem; }
+.customer-sidebar nav { display: grid; gap: .35rem; }
+.customer-sidebar nav a {
+  display: flex; align-items: center; gap: .6rem; color: var(--color-silver); border: 1px solid transparent;
+  border-radius: .35rem; padding: .5rem .65rem; min-height: 2.75rem; overflow-wrap: anywhere;
+}
+.customer-sidebar svg { flex: none; }
+.customer-sidebar nav a:is(:hover, [aria-current='page']) {
+  background: var(--color-burgundy); border-color: var(--color-burgundy-border); color: var(--color-paper);
+}
+.customer-main, .customer-card, .profile-links-editor {
+  display: grid; align-content: start; min-width: 0; gap: 1rem; overflow-wrap: anywhere;
+}
+.customer-main h1 { font-size: clamp(1.85rem, 4vw, 3rem); font-weight: 800; line-height: 1.15; }
+.customer-main h2 { font-size: 1.18rem; font-weight: 750; }
+.customer-main p { color: var(--color-silver); }
+.customer-card { padding: clamp(.85rem, 2vw, 1.35rem); }
+.customer-welcome { display: flex; align-items: center; gap: 1rem; min-width: 0; }
+.customer-avatar { color: var(--color-paper); }
+.customer-grid { display: grid; gap: .85rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); }
+.customer-metrics { display: grid; gap: .65rem; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.customer-metrics > div { padding: clamp(.55rem, 2vw, 1rem); }
+.customer-metrics dt { color: var(--color-muted); font-size: .9rem; }
+.customer-metrics dd { font-size: clamp(1.5rem, 3.5vw, 2.15rem); font-weight: 800; }
+.customer-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; }
+.customer-url { display: block; color: var(--color-silver); overflow-wrap: anywhere; }
+.customer-qr { max-width: 100%; height: auto; background: white; }
+.customer-main :is(textarea, .field select) {
+  width: 100%; min-width: 0; padding: .65rem .75rem; border: 1px solid #514c51;
+  border-radius: .25rem; background: var(--color-ink); color: var(--color-paper); font-size: 1rem;
+}
+.customer-main textarea { resize: vertical; }
+.customer-main [aria-invalid='true'] { border-color: var(--color-accent); }
+.field-error { color: var(--color-accent); }
+.profile-link legend { color: var(--color-accent); padding-inline: .25rem; }
+.profile-plain-text { white-space: pre-wrap; }
+.preview-switch label {
+  display: flex; align-items: center; gap: .5rem; min-height: 2.75rem; padding: .4rem .75rem;
+  border: 1px solid var(--color-line); border-radius: .3rem;
+}
+.preview-switch label:has(input:checked) { border-color: var(--color-burgundy-border); background: var(--color-burgundy); }
+.preview-switch input { accent-color: var(--color-accent); }
+.customer-preview-links { display: grid; justify-items: start; gap: .55rem; }
+@media (max-width: 850px) {
+  .customer-shell { grid-template-columns: minmax(0, 1fr); }
+  .customer-sidebar { position: static; }
+  .customer-sidebar nav { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 .notice { padding: .75rem .9rem; border-inline-start: 2px solid var(--color-burgundy-border); background: #20151a; font-size: .9375rem; }
 .panel-links { display: flex; flex-wrap: wrap; column-gap: 1.15rem; }
 .form-fields, .field, .stacked-actions { display: grid; min-width: 0; gap: .7rem; }

@@ -4,6 +4,7 @@ import { rootCertificates } from 'node:tls';
 import { createLocalJWKSet, exportJWK, exportPKCS8, generateKeyPair, SignJWT } from 'jose';
 import { createApi } from '../worker/src/index';
 import { authDestination, nextQuery } from '../src/auth/navigation';
+import { normalizeContactEmail, normalizeProfilePhone, normalizeSocialUrl, profileInitials } from '../shared/profile';
 import { BackendUnavailable, fetchUpstream } from '../worker/src/backendDiagnostics';
 import { requireWalletOwner } from '../worker/src/authorization';
 import { createFirestore } from '../worker/src/firebase/client';
@@ -47,6 +48,10 @@ test('API authenticates the signed identity and checks the restricted admin docu
   expect((await route(get(activation, 'abc.def.ghi'), env)).status).toBe(401);
   expect((await route(get(activation, unverified), env)).status).toBe(403);
   const ordinary = await fixture('ordinary', true);
+  expect((await route(get('/api/me/profile'), env)).status).toBe(401);
+  expect((await route(get('/api/me/profile', 'abc.def.ghi'), env)).status).toBe(401);
+  expect((await route(get('/api/me/profile', unverified), env)).status).toBe(403);
+  expect((await route(get('/api/me/profile?uid=founder', ordinary), env)).status).toBe(400);
   expect((await route(get('/api/admin/health?uid=founder', ordinary), env)).status).toBe(403);
   const me = await route(get('/api/me?uid=founder', ordinary), env);
   expect(me.status).toBe(200);
@@ -140,6 +145,26 @@ test('activation continuation accepts an exact internal wallet path', () => {
   }
 });
 
+test('dashboard continuations and profile contact normalizers handle local routes and international input', () => {
+  const details = `/dashboard/wallets/${generateWalletId()}`;
+  for (const path of [details, '/dashboard/wallets', '/dashboard/profile', '/dashboard/recovery', '/dashboard/preview', '/dashboard/settings']) {
+    expect(authDestination(path)).toBe(path);
+    expect(new URLSearchParams(nextQuery(path)).get('next')).toBe(path);
+  }
+  for (const path of ['/dashboard//settings', '/dashboard/wallets/%2f', details + '?uid=other', 'https://example.test/dashboard/profile']) {
+    expect(authDestination(path)).toBe('/dashboard');
+  }
+  expect(normalizeContactEmail('owner+business@example.test')).toBe('owner+business@example.test');
+  expect(normalizeContactEmail('صاحب@مثال.اختبار')).toBe('صاحب@مثال.اختبار');
+  expect(normalizeContactEmail('owner..name@example.test')).toBeNull();
+  expect(normalizeContactEmail('owner@example.test?bcc=other')).toBeNull();
+  expect(normalizeProfilePhone('+۲۰ (۱۰) ۰۰۰۰-۰۰۰۰')).toBe('+201000000000');
+  expect(normalizeSocialUrl('https://www.facebook.com/%6c.php?u=https://example.test', 'facebook')).toBeNull();
+  expect(normalizeSocialUrl('https://www.linkedin.com/in/fixture', 'linkedin')).toBe('https://www.linkedin.com/in/fixture');
+  expect(profileInitials('  اسم تجريبي  ', 'ar')).toBe('ات');
+  expect(profileInitials('alex martin', 'en')).toBe('AM');
+});
+
 test('OAuth tokens cache until shortly before expiry and can refresh after rejection', async () => {
   let now = 0;
   let calls = 0;
@@ -182,6 +207,39 @@ test('Firestore restricts document paths and retries conflicts as new transactio
   }))).resolves.toBe(true);
   expect(begins).toBe(2);
   expect(commits).toBe(2);
+});
+
+test('Firestore retries streamed transaction conflicts before trusting a batch read', async () => {
+  const id = generateWalletId();
+  let attempts = 0;
+  let commits = 0;
+  const db = createFirestore(project, async () => 'fixture', async (url, request) => {
+    const path = new URL(String(url)).pathname;
+    const body = JSON.parse(String(request?.body));
+    if (path.endsWith(':beginTransaction')) {
+      if (attempts > 0) expect(body.options.readWrite.retryTransaction).toBe(`attempt-${attempts}`);
+      return Response.json({ transaction: `attempt-${++attempts}` });
+    }
+    if (path.endsWith(':batchGet')) {
+      expect(body.transaction).toBe(`attempt-${attempts}`);
+      const error = { error: { code: 409, status: 'ABORTED' } };
+      const document = { found: { name: body.documents[0], fields: { publicId: { stringValue: id } } } };
+      if (attempts === 1) return Response.json([error], { status: 409 });
+      if (attempts === 2) return Response.json([document, error]);
+      return Response.json([document]);
+    }
+    if (path.endsWith(':commit')) {
+      commits++;
+      expect(body.transaction).toBe('attempt-3');
+      return Response.json({});
+    }
+    throw new Error('unexpected_fixture_request');
+  });
+  await expect(db.transact(async (read) => ({
+    writes: [], result: (await read('wallets', id))?.publicId,
+  }))).resolves.toBe(id);
+  expect(attempts).toBe(3);
+  expect(commits).toBe(1);
 });
 
 test('wallet ownership checks the authoritative record', async () => {

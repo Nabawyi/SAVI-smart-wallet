@@ -6,13 +6,17 @@ import { walletIdentifier } from '../validation';
 const interval = 15 * 60_000;
 const thresholds = [5, 10] as const;
 
-async function limitKey(scope: 'wallet' | 'account', subject: string) {
-  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`savi:pin-limit:v1:${scope}:${subject}`));
+async function hashKey(value: string) {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value));
   return base64url.encode(new Uint8Array(digest));
 }
 
 export async function pinLimitKeys(walletId: string, uid: string): Promise<[string, string]> {
-  return Promise.all([limitKey('wallet', walletIdentifier(walletId)), limitKey('account', uid)]);
+  return Promise.all([hashKey(`savi:pin-limit:v1:wallet:${walletIdentifier(walletId)}`), hashKey(`savi:pin-limit:v1:account:${uid}`)]);
+}
+
+export function profileWriteKey(uid: string) {
+  return hashKey(`savi:profile-write:v1:${uid}`);
 }
 
 export function pinLockTime(records: readonly (RateLimitDocument | null)[]) {
