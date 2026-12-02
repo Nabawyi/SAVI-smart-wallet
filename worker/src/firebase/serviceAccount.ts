@@ -3,8 +3,8 @@ import { BackendUnavailable, fetchUpstream } from '../backendDiagnostics';
 
 const tokenEndpoint = 'https://oauth2.googleapis.com/token';
 
-async function exchange(email: string, key: Awaited<ReturnType<typeof importPKCS8>>, request: typeof fetch) {
-  const assertion = await new SignJWT({ scope: 'https://www.googleapis.com/auth/datastore' })
+async function exchange(email: string, key: Awaited<ReturnType<typeof importPKCS8>>, request: typeof fetch, scope: string) {
+  const assertion = await new SignJWT({ scope })
     .setProtectedHeader({ alg: 'RS256' })
     .setIssuer(email)
     .setAudience(tokenEndpoint)
@@ -30,7 +30,7 @@ async function exchange(email: string, key: Awaited<ReturnType<typeof importPKCS
   return { token: data.access_token, duration: data.expires_in! };
 }
 
-export function firestoreTokenProvider(email: string, privateKey: string, request = fetch, clock = Date.now) {
+export function firestoreTokenProvider(email: string, privateKey: string, request = fetch, clock = Date.now, scope = 'https://www.googleapis.com/auth/datastore') {
   let key: Awaited<ReturnType<typeof importPKCS8>> | undefined;
   let cached: { token: string; refreshAt: number } | undefined;
   return async function accessToken(invalidToken?: string) {
@@ -39,7 +39,7 @@ export function firestoreTokenProvider(email: string, privateKey: string, reques
     key ??= await importPKCS8(privateKey.replaceAll('\\n', '\n'), 'RS256')
       .catch(() => { throw new BackendUnavailable('oauth_key_import', 'KEY_IMPORT_FAILED'); });
     const started = clock();
-    const { token, duration } = await exchange(email, key, request);
+    const { token, duration } = await exchange(email, key, request, scope);
     cached = { token, refreshAt: started + Math.max(0, Math.min(duration, 3600) - 60) * 1000 };
     return token;
   };

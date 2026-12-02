@@ -169,3 +169,11 @@ Follow-up reads verified the absence of all 16 primary and eight supplemental Fi
 ### Phase 7 final founder acceptance
 
 On December 2, 2026, the founder passed all 23 manual checks on the deployed development application, including mobile QR scanning, publication consent and hiding, Personal and Lost Mode contact actions, voluntary location sharing and denial, independent wallet modes, shared profile updates, administrator disabling, anonymous access and bilingual mobile layouts. The technical review confirmed the recorded response allowlists, transaction conflicts, subsequent-read privacy, Firestore read counts, Cloudflare timings and cleanup. Phase 7 is accepted for development. Phase 8 awaits explicit approval, with full CSP enforcement and Firebase ID token revocation validation required before production. [Acceptance checklist and technical evidence](docs/phase-7-remote-validation.md#founder-acceptance)
+
+## Phase 8 · Local hardening and validation
+
+On December 2, 2026, the local release passed TypeScript, production and development builds, 31 browser/Worker tests, 22 Firebase emulator tests, eight compiled workerd API checks and a Wrangler deployment dry run. The final emulator rerun passed in 58.8 seconds after an interrupted attempt lost emulator connectivity. The protected API rejected the retained session after password reset, disabling and account deletion, and rejected administrator access after the admin document was removed. The two-wallet lifecycle preserved publication consent after disabling and re-enabling.
+
+Five desktop browser configurations passed built CSP, public-mode and export checks. The encrypted emulator recovery drill restored six collections and rejected tampered archives and overwrites. A 91-file release scan found zero configured private matches. The dependency audit returned zero known advisories after the targeted local tooling update.
+
+Phase 8 is ready for separately approved development validation. Production remains NO-GO. Live revocation, provider flows under enforced CSP, edge throttle behavior, remote CPU, device acceptance, Auth recovery and operational/privacy sign-off remain open. Phase 7 remains deployed. [Security audit](docs/phase-8-security-audit.md) · [Approval scope and release gates](docs/production-readiness-checklist.md)

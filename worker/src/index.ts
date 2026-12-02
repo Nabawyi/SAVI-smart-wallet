@@ -8,6 +8,8 @@ import type { Env } from './env';
 import { createFirestore, FirestoreError } from './firebase/client';
 import type { Firestore } from './firebase/client';
 import { firestoreTokenProvider } from './firebase/serviceAccount';
+import { checkAccount } from './firebase/account';
+import type { Identity } from './firebase/token';
 import { verifyFirebaseToken } from './firebase/token';
 import { ApiError, failure, success } from './http';
 import { BackendUnavailable } from './backendDiagnostics';
@@ -15,18 +17,20 @@ import { walletIdPattern } from '../../shared/wallets';
 import { generateWallets, issueWalletPin, publicCard, setAvailability, walletDetails, walletList, walletStats } from './wallets';
 import { boundedInteger, exactObject, invalid, readJson, walletIdentifier } from './validation';
 
-let connection: { config: ReturnType<typeof serviceAccount>; db: Firestore } | undefined;
+let connection: { config: ReturnType<typeof serviceAccount>; token: ReturnType<typeof firestoreTokenProvider>; db: Firestore } | undefined;
 
-function firestore(env: Env) {
+function services(env: Env) {
   const config = serviceAccount(env);
   if (!connection || config.project !== connection.config.project
     || config.email !== connection.config.email || config.key !== connection.config.key) {
-    connection = { config, db: createFirestore(config.project, firestoreTokenProvider(config.email, config.key)) };
+    const token = firestoreTokenProvider(config.email, config.key, fetch, Date.now,
+      'https://www.googleapis.com/auth/datastore https://www.googleapis.com/auth/identitytoolkit');
+    connection = { config, token, db: createFirestore(config.project, token) };
   }
-  return connection.db;
+  return connection;
 }
 
-export function createApi(verify = verifyFirebaseToken, connect = firestore) {
+export function createApi(verify?: (token: string, project: string) => Promise<Identity>, connect = (env: Env) => services(env).db) {
   return async function route(request: Request, env: Env = {}) {
     const { pathname: path, searchParams } = new URL(request.url);
     const wallet = /^\/api\/admin\/wallets\/([^/]+)(?:\/(generate-pin|regenerate-pin|availability))?$/.exec(path);
@@ -44,10 +48,16 @@ export function createApi(verify = verifyFirebaseToken, connect = firestore) {
     try {
       if (card && !card[2]) {
         if (!walletIdPattern.test(card[1]!)) return failure('NOT_FOUND');
+        if (!env.PUBLIC_CARD_LIMIT) return failure('UNAVAILABLE');
+        const result = await env.PUBLIC_CARD_LIMIT.limit({ key: request.headers.get('CF-Connecting-IP') || 'local' });
+        if (!result.success) return failure('RATE_LIMITED', { retryAfterSeconds: 60 });
         return await publicCard(connect(env), card[1]!);
       }
       if (path === '/api/health') return success({ status: 'ok' });
-      const identity = await requireAuth(request, env.FIREBASE_PROJECT_ID, verify);
+      const identity = await requireAuth(request, env.FIREBASE_PROJECT_ID, verify ?? (async (token, project) => {
+        const signed = await verifyFirebaseToken(token, project);
+        return checkAccount(signed, project, services(env).token);
+      }));
       if (profile) {
         requireVerifiedEmail(identity);
         if (profile[1]) {

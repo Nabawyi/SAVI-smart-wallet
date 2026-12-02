@@ -1,6 +1,7 @@
 import { BackendUnavailable } from './backendDiagnostics';
 
 export interface Env {
+  PUBLIC_CARD_LIMIT?: { limit(input: { key: string }): Promise<{ success: boolean }> };
   FIREBASE_PROJECT_ID?: string;
   FIREBASE_CLIENT_EMAIL?: string;
   FIREBASE_PRIVATE_KEY?: string;

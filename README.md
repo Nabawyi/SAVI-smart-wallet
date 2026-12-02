@@ -78,3 +78,7 @@ An enabled activated wallet displays the section the owner selected and publishe
 - `.dev.vars.example` contains placeholders for the application Worker. The isolated probe has a separate example under `worker/probe/`. `firestore.rules` denies direct client access.
 
 Read [PROJECT_SPEC.md](PROJECT_SPEC.md) for the approved brief and [PROGRESS.md](PROGRESS.md) for phase status.
+
+## Phase 8 local validation
+
+Run the normal TypeScript, build, browser and emulator suites. For the built-policy checks, build both asset sets, run Wrangler deploy with --dry-run --config wrangler.savi-dev.jsonc --outdir .wrangler/phase8-dry, and run node scripts/phase8-workerd-check.mjs with local browser executables installed. Run node scripts/phase8-restore-check.mjs with the Firestore emulator listening on loopback port 8187. Both drills are local. See the [security audit](docs/phase-8-security-audit.md), [capacity plan](docs/phase-8-performance.md), [backup procedure](docs/backup-and-recovery.md), [founder runbook](docs/operations-runbook.md) and [release checklist](docs/production-readiness-checklist.md).

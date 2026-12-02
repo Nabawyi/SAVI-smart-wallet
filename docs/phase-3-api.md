@@ -120,3 +120,8 @@ node scripts/phase3-live-validation.mjs --approved-development-project <project-
 The runner requires the matching project ID in `.dev.vars` and `.env.local`. It uses the existing Firestore client in a separate local workerd instance and a fresh signed-out Chromium session. Set `SAVI_BROWSER_PATH` to an installed Chromium-based browser executable if needed. The runner logs the project ID, unique run ID, and sanitized results.
 
 A private transport maps the client's typed fixture paths into `_phase3_validation`. The app Worker's collection allowlist stays unchanged. The runner's delete check uses the same authenticated REST transport with an update-time precondition after matching the run marker. If an interruption prevents cleanup, use the logged run ID to identify and manually remove only its marked records.
+
+
+## Phase 8 local API changes
+
+Protected routes add one authoritative Firebase Auth account lookup before role or ownership checks. Revoked, disabled and deleted sessions receive 401, and sensitive routes require the current email and signed claim to agree. A provider/configuration failure returns 503. Public health and anonymous card scans skip the account lookup. Well-formed anonymous card reads use the edge rate-limit binding before Firestore and return 429 with a 60-second Retry-After on rejection. Direct malformed IDs return 404. [Local security audit](phase-8-security-audit.md)

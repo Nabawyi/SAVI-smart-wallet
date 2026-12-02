@@ -1,12 +1,11 @@
 import { ApiError } from './http';
 import { BackendUnavailable } from './backendDiagnostics';
-import { verifyFirebaseToken } from './firebase/token';
 import type { Identity } from './firebase/token';
 import type { Firestore } from './firebase/client';
 import { projectId } from './env';
 import { walletIdentifier } from './validation';
 
-export async function requireAuth(request: Request, project: string | undefined, verify = verifyFirebaseToken) {
+export async function requireAuth(request: Request, project: string | undefined, verify: (token: string, project: string) => Promise<Identity>) {
   const token = /^Bearer ([A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+)$/i.exec(
     request.headers.get('Authorization') ?? '',
   )?.[1];

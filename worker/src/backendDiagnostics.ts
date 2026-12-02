@@ -1,5 +1,5 @@
 type Operation = 'firebase_project_config' | 'service_account_config' | 'firebase_certificates'
-  | 'firebase_certificate_import' | 'oauth_key_import' | 'oauth_assertion' | 'oauth_token' | 'firestore';
+  | 'account_lookup' | 'firebase_certificate_import' | 'oauth_key_import' | 'oauth_assertion' | 'oauth_token' | 'firestore';
 
 type Code = 'MISSING_CONFIG' | 'INVALID_CONFIG' | 'REQUEST_FAILED' | 'REQUEST_TIMEOUT'
   | 'UNEXPECTED_REDIRECT' | 'UPSTREAM_HTTP_ERROR' | 'INVALID_RESPONSE' | 'KEY_IMPORT_FAILED' | 'SIGNING_FAILED';

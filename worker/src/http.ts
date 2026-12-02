@@ -22,6 +22,8 @@ export class ApiError extends Error {
 
 const secureHeaders = {
   'Cache-Control': 'no-store',
+  'Strict-Transport-Security': 'max-age=86400',
+  'Cross-Origin-Resource-Policy': 'same-origin',
   'X-Content-Type-Options': 'nosniff',
   'Referrer-Policy': 'no-referrer',
   'X-Robots-Tag': 'noindex, nofollow',

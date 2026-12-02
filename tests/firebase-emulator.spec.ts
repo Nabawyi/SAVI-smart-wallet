@@ -209,7 +209,7 @@ test('Phase 3 Firestore client persists PIN failures atomically across client in
   }]);
 });
 
-const phase4Env = { FIREBASE_PROJECT_ID: 'demo-savi', ACTIVATION_PIN_SECRET: '11'.repeat(32) };
+const phase4Env = { PUBLIC_CARD_LIMIT: { limit: async () => ({ success: true }) }, FIREBASE_PROJECT_ID: 'demo-savi', ACTIVATION_PIN_SECRET: '11'.repeat(32) };
 const emulatorDb = (beforeRequest?: (url: URL, options?: RequestInit) => Promise<void> | void) => createFirestore('demo-savi', async () => 'owner', async (input, options) => {
   const remote = new URL(String(input));
   await beforeRequest?.(remote, options);
@@ -1462,4 +1462,94 @@ test('Phase 4 admin browser generates, resumes, exports, issues once and preview
   await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
   await expect(page.getByRole('heading', { name: ar.admin.metrics.total })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+});
+
+test('Phase 8 authoritative lookup rejects an old session after password reset, disabling and deletion', async ({request}) => {
+  const {checkAccount} = await import('../worker/src/firebase/account');
+  const email = randomUUID()+'@example.test';
+  const post = async (method:string, data:object, privileged=false) => {
+    const reply = await request.post(identity+'/accounts:'+method+'?key=emulator', {
+      data, headers: privileged ? {Authorization:'Bearer owner'} : {},
+    });
+    expect(reply.ok()).toBe(true);
+    return reply.json();
+  };
+  const account = await post('signUp',{email,password,returnSecureToken:true});
+  const session = (token:string) => {
+    const claims=decodeJwt(token);
+    return checkAccount({uid:account.localId,authTime:Number(claims.auth_time),email,emailVerified:claims.email_verified===true,displayName:null},
+      'demo-savi',async ()=>'owner',async (url,init)=>fetch(String(url).replace('https://identitytoolkit.googleapis.com/v1',identity),init));
+  };
+  let retainedToken='';
+  const protectedRoute=createApi(async ()=>{
+    const token=retainedToken;
+    const claims=decodeJwt(token);
+    if (claims.aud!=='demo-savi' || claims.sub!==account.localId) throw Error('Invalid emulator identity');
+    return session(token);
+  },()=>emulatorDb());
+  const status=async (token:string,path='/api/me')=>{
+    retainedToken=token;
+    return (await protectedRoute(new Request('http://localhost'+path,{
+      headers:{Authorization:'Bearer fixture.emulator.token'},
+    }),phase4Env)).status;
+  };
+  try {
+    expect((await session(account.idToken)).emailVerified).toBe(false);
+    await post('update',{localId:account.localId,emailVerified:true},true);
+    const verified=await post('signInWithPassword',{email,password,returnSecureToken:true});
+    expect((await session(verified.idToken)).emailVerified).toBe(true);
+    await emulatorAdmin(account.localId);
+    expect(await status(verified.idToken,'/api/admin/health')).toBe(200);
+    const removed=await request.delete(firestore+'/v1/projects/demo-savi/databases/(default)/documents/admins/'+account.localId,
+      {headers:{Authorization:'Bearer owner'}});
+    expect(removed.ok()).toBe(true);
+    expect(await status(verified.idToken,'/api/admin/health')).toBe(403);
+    // Firebase revocation boundaries have one-second precision.
+    await new Promise(resolve=>setTimeout(resolve,1200));
+    await post('sendOobCode',{requestType:'PASSWORD_RESET',email});
+    await post('resetPassword',{oobCode:await actionCode(request,email,'PASSWORD_RESET'),newPassword:updatedPassword});
+    expect(await status(verified.idToken)).toBe(401);
+    const fresh=await post('signInWithPassword',{email,password:updatedPassword,returnSecureToken:true});
+    expect((await session(fresh.idToken)).emailVerified).toBe(true);
+    await post('update',{localId:account.localId,disableUser:true},true);
+    expect(await status(fresh.idToken)).toBe(401);
+  } finally {
+    await post('delete',{localId:account.localId},true);
+  }
+  expect(await status(account.idToken)).toBe(401);
+});
+
+test('Phase 8 two-wallet lifecycle preserves one permanent identity through publication and disabling', async () => {
+  const db=emulatorDb();
+  const {call,submit}=activationApi(db);
+  const admin=generateWalletId(), owner=generateWalletId(), other=generateWalletId();
+  await emulatorAdmin(admin);
+  const ok=async (p:Promise<Response>)=>{
+    const response=await p;
+    expect(response.status).toBe(200);
+    return (await response.json()).data;
+  };
+  const batch=await ok(call('/api/admin/wallets/generate',admin,'POST',{
+    batchId:generateWalletId(),requestId:generateWalletId(),batchLabel:'Emulator lifecycle',quantity:2}));
+  const [card,sibling]=batch.walletIds;
+  for(const id of [card,sibling]){
+    const {pin}=await ok(call('/api/admin/wallets/'+id+'/generate-pin',admin,'POST',{}));
+    await ok(submit(id,owner,pin));
+  }
+  const publicPath='/api/cards/'+card;
+  const mode='/api/me/wallets/'+card+'/mode';
+  await ok(call('/api/me/profile/personal',owner,'PATCH',{version:0,fullName:'Lifecycle fixture'}));
+  await ok(call('/api/me/profile/recovery',owner,'PATCH',{version:0,recoveryWhatsapp:'+12025550103'}));
+  expect((await call(mode,other,'PATCH',{mode:'personal'})).status).toBe(403);
+  await ok(call(mode,owner,'PATCH',{mode:'personal',version:0}));
+  expect((await ok(call(publicPath,null))).profile).toEqual({fullName:'Lifecycle fixture'});
+  await ok(call(mode,owner,'PATCH',{mode:'lost',version:1}));
+  expect((await ok(call(publicPath,null))).profile).toEqual({recoveryWhatsapp:'+12025550103'});
+  expect(await ok(call('/api/cards/'+sibling,null))).toEqual({state:'activated'});
+  await ok(call(mode,owner,'PATCH',{mode:'personal',version:2}));
+  await ok(call(mode,owner,'PATCH',{mode:'personal',version:3,publish:false}));
+  for(const enabled of [false,true]){
+    await ok(call('/api/admin/wallets/'+card+'/availability',admin,'PATCH',{isEnabled:enabled,confirm:true}));
+    expect(await ok(call(publicPath,null))).toEqual({state:enabled?'activated':'disabled'});
+  }
 });

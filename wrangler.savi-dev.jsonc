@@ -14,6 +14,7 @@
   "secrets": {
     "required": ["FIREBASE_PROJECT_ID", "FIREBASE_CLIENT_EMAIL", "FIREBASE_PRIVATE_KEY", "ACTIVATION_PIN_SECRET"]
   },
+  "ratelimits": [{ "name": "PUBLIC_CARD_LIMIT", "namespace_id": "8701", "simple": { "limit": 60, "period": 60 } }],
   "assets": {
     "directory": "./dist-savi-dev",
     "not_found_handling": "single-page-application",

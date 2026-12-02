@@ -72,10 +72,11 @@ export async function verifyFirebaseToken(token: string, projectId: string, keys
   }
   return {
     uid: payload.sub,
+    authTime: payload.auth_time,
     emailVerified: payload.email_verified === true,
     email: typeof payload.email === 'string' ? payload.email : null,
     displayName: typeof payload.name === 'string' ? payload.name : null,
   };
 }
 
-export type Identity = Awaited<ReturnType<typeof verifyFirebaseToken>>;
+export type Identity = Omit<Awaited<ReturnType<typeof verifyFirebaseToken>>, 'authTime'>;

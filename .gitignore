@@ -22,3 +22,5 @@ test-results/
 *.pfx
 .firebase/
 
+
+*.savi-backup

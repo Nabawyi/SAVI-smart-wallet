@@ -1098,3 +1098,7 @@ Phase 3 adds the public health, authenticated identity, and administrator health
 Phase 4 adds the bilingual Control Center, authoritative wallet statistics and bounded search, create-only card batches with durable replay receipts, browser-side QR exports, transactional PIN issuance and regeneration, and administrative availability controls. The public card API exposes only a card state. The [Phase 4 operations guide](docs/phase-4-admin.md) describes environment controls, database changes, and the deployment approval gate. Customer activation and ownership assignment begin in Phase 5.
 
 Phase 5 implements the permanent card activation flow, authenticated owner reads, and the read-only My Wallets page. The [Phase 5 implementation guide](docs/phase-5-activation.md) documents the atomic ownership and PIN consumption transaction, rate limits, local validation, and remaining deployment checks.
+
+## Phase 8 local security hardening
+
+The local Worker adds authoritative Firebase account checks and a public card rate-limit binding. The built application enforces CSP. The deployed development version remains Phase 7 until separate founder approval. The Phase 8 documents define the security boundaries, capacity assumptions, bounded emulator recovery exercise and production gates. [Threat model](docs/phase-8-threat-model.md), [security audit](docs/phase-8-security-audit.md), [readiness checklist](docs/production-readiness-checklist.md)
