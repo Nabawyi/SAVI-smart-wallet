@@ -16,6 +16,21 @@ Cloudflare confirmed version `dd5b3518-19f1-468b-baac-022c99c6956b` serving 100%
 
 ## Live functional and privacy checks
 
+### Founder acceptance
+
+On December 2, 2026, the founder confirmed **23 of 23 manual tests passed** on the deployed development site. The numbers below follow the founder's checklist.
+
+| Checks | Founder-confirmed passes |
+| --- | --- |
+| 1–4 | Mobile QR scanning, Personal Mode, explicit publication consent, and display of the personal name and biography. |
+| 5–7 | Telephone action, WhatsApp contact action, and email and social media links. |
+| 8–12 | Lost Mode, personal data isolation in Lost Mode, recovery contacts, optional reward display, and the wallet recovery message. |
+| 13–16 | Voluntary location sharing, permission denial with contact alternatives preserved, return to Personal Mode, and complete profile hiding. |
+| 17–20 | Independent modes across wallets, shared profile updates across wallets, administrator disabling with public data protection, and permanent QR identity. |
+| 21–23 | Anonymous visitor access, Arabic and English interfaces, and mobile responsiveness. |
+
+### Technical checks on the development release
+
 | Area | Result on the deployed development application |
 | --- | --- |
 | Existing and new wallets | The existing enabled, activated wallet returned its private fallback. Two newly activated test wallets stayed private after the owner saved a synthetic profile. Owner confirmation published only the selected wallet and section. |
@@ -65,4 +80,6 @@ The supplemental run removed one wallet, one activation secret, one generation r
 
 On December 2, the founder independently checked Firebase Console and confirmed that zero unverified `savi-phase7-` test accounts remained. This closes Auth cleanup for the primary run, whose final terminal receipt was lost at the interruption. The supplemental run also has its own deletion and rejected-lookup evidence.
 
-Phase 7 development validation is complete. The functional, consent, authorization, browser privacy, concurrency and cleanup checks passed. The project is ready for a founder decision on Phase 8, with the CPU peaks and mobile test scope above documented. Full CSP enforcement, Firebase ID token revocation and disabled-account validation, and a tested account data-removal procedure remain mandatory before production.
+Phase 7 development validation and founder acceptance are complete. The final review used the existing release evidence and the founder's mobile results. The database inventory before the automated run contained zero profile documents. Protection of a populated private profile was exercised with an isolated synthetic profile. The founder also confirmed complete profile hiding. The telemetry covers the observed workload on Workers Free and Firebase Spark. The 22.521 ms CPU peak remains unattributed.
+
+Phase 8 is ready for an explicit founder decision. Full CSP enforcement and Firebase ID token revocation validation are mandatory Phase 8 production security gates. Disabled-account validation and a tested account data-removal procedure also remain required before production.

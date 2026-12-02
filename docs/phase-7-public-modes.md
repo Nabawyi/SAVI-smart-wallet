@@ -66,7 +66,9 @@ Local tests use synthetic public contact details, dedicated emulator identities,
 | Wrangler deployment dry run | Passed with 46 static assets and a 108.05 KiB Worker bundle, 27.86 KiB gzip. |
 | Credential scan | 91 local build and Worker files scanned. Zero configured credential or private artifact matches. |
 
-The founder approved the consent mechanism, development deployment and isolated validation writes. The pre-deployment inventory found 12 wallets and no profile documents or publication markers. Only the owners of the synthetic fixtures authorized publication during validation. Browser tests decoded the deployed QR and exercised location consent with a simulated mobile viewport. Physical device scanning and native WhatsApp delivery were outside this run. Full CSP enforcement, Firebase ID token revocation and disabled-account validation, and the account data-removal procedure remain mandatory before production. Phase 8 requires separate founder approval. [Remote results and cleanup](phase-7-remote-validation.md)
+The pre-deployment inventory found 12 wallets and zero profile documents or publication markers. Automated live validation used synthetic profiles for publication, checked response fields and inspected browser requests and storage. The founder subsequently passed all 23 manual checks on the development site, including mobile QR scanning, bilingual layouts, switching and hiding profiles, and recovery contact alternatives after location denial. [Founder acceptance](phase-7-remote-validation.md#founder-acceptance)
+
+Phase 7 is complete for development. Full CSP enforcement and Firebase ID token revocation validation are mandatory Phase 8 production security gates. Disabled-account validation and the account data-removal procedure also remain required before production. Phase 8 requires explicit founder approval. [Technical results and cleanup](phase-7-remote-validation.md#cleanup-and-phase-8-readiness)
 
 ## Implementation files
 

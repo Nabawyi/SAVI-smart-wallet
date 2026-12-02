@@ -38,7 +38,7 @@ Public card API responses carry `Cache-Control: no-store`, `X-Robots-Tag: noinde
 
 ## Browser security
 
-API and Static Assets responses use MIME sniffing protection, a no-referrer policy, frame protection and a permissions policy. The full application CSP is report-only pending live Firebase sign-in testing. Frame protection, `object-src` and `base-uri` are enforced. APIs have no CORS allowlist. Vite forwards same-origin development API requests locally. Full CSP enforcement and Firebase ID token revocation and disabled-account validation are mandatory pre-production checks. Exercise Google popup sign-in and account actions against the configured Firebase auth domain and inspect browser CSP violations before enforcing the full policy.
+API and Static Assets responses use MIME sniffing protection, a no-referrer policy, frame protection and a permissions policy. The full application CSP is report-only pending live Firebase sign-in testing. Frame protection, `object-src` and `base-uri` are enforced. APIs have no CORS allowlist. Vite forwards same-origin development API requests locally. Full CSP enforcement and Firebase ID token revocation validation are mandatory Phase 8 production security gates. Disabled-account validation is also required before production. Exercise Google popup sign-in and account actions against the configured Firebase auth domain and inspect browser CSP violations before enforcing the full policy.
 
 ## Free-tier limits
 
