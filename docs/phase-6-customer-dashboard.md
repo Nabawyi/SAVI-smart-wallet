@@ -55,7 +55,7 @@ Both types of save use the same account-scoped transaction to read the current p
 
 The personal preview displays saved initials, name, title, bio, contacts, website, and social links when present. The recovery preview displays a generic lost-wallet heading and only the saved recovery phone, WhatsApp, and optional reward. Both previews require a verified account and use its own profile.
 
-The Phase 7 local build adds mode controls on My Wallets and the individual wallet details page. The owner confirms disclosure for a wallet and mode and can hide it again. Publishing makes only that mode's saved fields accessible through the permanent QR link, including later changes to the shared section. The dashboard previews are still private. [Phase 7 publication and mode switching](phase-7-public-modes.md)
+Phase 7 adds mode controls on My Wallets and the individual wallet details page. The owner confirms disclosure for a wallet and mode and can hide it again. Publishing makes only that mode's saved fields accessible through the permanent QR link, including later changes to the shared section. The dashboard previews are still private. [Phase 7 publication and mode switching](phase-7-public-modes.md)
 
 Full CSP enforcement, Firebase ID token revocation and disabled-account validation, and the account data-removal process are mandatory before production. [Backend security](phase-3-security.md#customer-profile-privacy)
 
@@ -75,7 +75,7 @@ Uncontrolled emulator races sometimes returned HTTP 409. The integration suite c
 
 Phase 5's corrected remote release and founder acceptance closed its outstanding technical checks. Phase 6 live validation passed all seven protected dashboard routes, isolated Firestore profile workflows, and authorization and privacy checks. Cloudflare measured a 3.934 ms median CPU and 892.730 ms median wall time for the populated overview. All retained observations completed without resource-limit failures. A mixed concurrency window peaked at 12.795 ms CPU, which limits Workers Free headroom. [Phase 5 remote results](phase-5-remote-validation.md), [Phase 6 measurements](phase-6-remote-validation.md#cloudflare-measurements)
 
-The approved Phase 6 release is active on `savi-dev` with the Phase 5 rollback version available. All run-created Firestore paths were verified absent after cleanup. The founder approved local Phase 7 work. Remote deployment and any new index still require approval. [Deployment and cleanup](phase-6-remote-validation.md)
+All Phase 6 validation paths were verified absent after cleanup. Phase 6 is the rollback version for the deployed Phase 7 development release, which uses the existing indexes. [Phase 6 deployment and cleanup](phase-6-remote-validation.md), [Phase 7 deployment](phase-7-remote-validation.md#development-release)
 
 ## Implementation files
 

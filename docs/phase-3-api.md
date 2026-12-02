@@ -103,6 +103,8 @@ Owner wallet summaries now include `modeVersion` and `profilePublished`. Clients
 
 Disabled and unactivated responses contain only `state`. Activated Personal Mode with details hidden returns only `state: "activated"`. An activated Lost Mode card with details hidden also includes `mode: "lost"`. A published profile uses the `profile` object for its mode. Empty optional fields are omitted. There is no public profile selector, coordinate endpoint, or alternate query-based mode. [Public response examples](phase-7-public-modes.md#public-response-contract)
 
+The deployed Phase 7 contract passed live status, projection and conflict checks. Explicitly hidden wallets stayed hidden after an administrator disabled and re-enabled them. The deployed API provided cache controls on public lookups and rejected direct cross-account mode edits. [Phase 7 live contract results](phase-7-remote-validation.md#live-functional-and-privacy-checks)
+
 ## Tests and structure
 
 Run `npm run typecheck`, `npm test`, and `npm run build`. With Java and Firebase CLI installed, run `firebase emulators:exec --only auth,firestore --project demo-savi "npm run test:emulator"`. The Worker router is in `worker/src/index.ts`, authorization in `authorization.ts`, and the backend Firestore client and value codecs in `worker/src/firebase/`.

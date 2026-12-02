@@ -64,7 +64,7 @@ Open a generated card's URL and follow the activation prompt. Sign in or registe
 
 ## Customer dashboard
 
-Open `/dashboard` with a verified Firebase account. Activate a wallet to unlock the editors. One account shares its saved personal and recovery sections across all of its wallets. The dashboard previews remain private. In the Phase 7 local build, each wallet can publish the chosen section at its permanent QR address once its owner confirms publication. [Phase 6 dashboard guide](docs/phase-6-customer-dashboard.md)
+Open `/dashboard` with a verified Firebase account. Activate a wallet to unlock the editors. One account shares its saved personal and recovery sections across all of its wallets. Dashboard previews remain private. On the development site, the owner can publish or hide the chosen section for each wallet at its permanent QR address. [Customer dashboard guide](docs/phase-6-customer-dashboard.md)
 
 ## Public card modes
 

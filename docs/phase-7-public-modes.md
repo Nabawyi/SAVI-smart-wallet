@@ -1,6 +1,6 @@
 # Phase 7 public wallet modes
 
-Phase 7 adds public Personal Mode and Lost Mode at the existing permanent `/c/:publicId` address. The Phase 7 implementation is local. The approved development site still runs Phase 6.
+Phase 7 serves public Personal Mode and Lost Mode at the existing permanent `/c/:publicId` address on the approved development Worker. [Deployment and live validation](phase-7-remote-validation.md)
 
 ## Owner controls and consent
 
@@ -51,7 +51,7 @@ The administrator list and details use the existing stored wallet mode. The over
 | Published wallet | 1 wallet read and 1 masked profile read |
 | Owner mode change | 1 transaction start, 1 transactional read and 1 commit on the uncontended path |
 
-The public read path performs no database writes and adds no visit tracking. The transaction uses the existing bounded conflict retry. Cold OAuth and authenticated token certificate retrieval can add upstream requests. Phase 6 measured zero resource-limit failures across 165 observations and a 12.795 ms peak in a mixed concurrency window. Measure Phase 7 public card and authenticated mode-change CPU and wall time after development deployment is approved. [Phase 6 measurements](phase-6-remote-validation.md#cloudflare-measurements)
+The public read path performs no database writes and adds no visit tracking. The transaction uses the existing bounded conflict retry. Cold OAuth and authenticated token certificate retrieval can add upstream requests. On the deployed release, published Personal and Lost windows had median CPU of 1.795 and 1.962 ms respectively. Authenticated mode changes had median CPU of 3.138 ms. Cloudflare observed zero resource-limit failures and a 22.521 ms maximum across the full main run. [Phase 7 measurements and attribution limits](phase-7-remote-validation.md#cloudflare-measurements)
 
 ## Local verification and release gate
 
@@ -66,7 +66,7 @@ Local tests use synthetic public contact details, dedicated emulator identities,
 | Wrangler deployment dry run | Passed with 46 static assets and a 108.05 KiB Worker bundle, 27.86 KiB gzip. |
 | Credential scan | 91 local build and Worker files scanned. Zero configured credential or private artifact matches. |
 
-Before remote deployment, review existing development profile records and publication markers in the approved Firebase Spark project, preserve founder records, and use synthetic data or explicitly approved disclosure. The founder must approve the per-wallet publication mechanism, any publication of existing data, the development deployment, and any isolated live writes. Live profile review, physical scans of the deployed card, and Cloudflare timing remain part of approved remote validation. Full CSP enforcement, Firebase ID token revocation and disabled-account validation, and the account data-removal procedure remain mandatory before production. Phase 8 requires separate founder approval.
+The founder approved the consent mechanism, development deployment and isolated validation writes. The pre-deployment inventory found 12 wallets and no profile documents or publication markers. Only the owners of the synthetic fixtures authorized publication during validation. Browser tests decoded the deployed QR and exercised location consent with a simulated mobile viewport. Physical device scanning and native WhatsApp delivery were outside this run. Full CSP enforcement, Firebase ID token revocation and disabled-account validation, and the account data-removal procedure remain mandatory before production. Phase 8 requires separate founder approval. [Remote results and cleanup](phase-7-remote-validation.md)
 
 ## Implementation files
 
