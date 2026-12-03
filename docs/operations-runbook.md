@@ -1,4 +1,4 @@
-﻿# Founder operations
+# Founder operations
 
 | Event | Action and verification |
 | --- | --- |
@@ -13,3 +13,9 @@
 | Domain or launch | Before future purchase assign a renewal owner, enable renewal reminders and verify registrar recovery. For launch require approved domain ownership, complete release checklist, tested rollback and explicit founder authorization. |
 
 [Capacity thresholds](phase-8-performance.md) · [Recovery drill](backup-and-recovery.md)
+
+## Development incident and rollback record
+
+Phase 8 version `6d034fac-a0ac-43ff-917c-ce4f377c0f5d` serves development. Public health, verified customer access and admin health passed after the scoped IAM grant. For the approved critical security regression or widespread authentication failure procedure, target `npm.cmd exec -- wrangler rollback dd5b3518-19f1-468b-baac-022c99c6956b --config wrangler.savi-dev.jsonc`. Confirm traffic allocation, both health checks, normal-user denial and public fallback afterwards. Phase 7 restores the earlier revocation limitation. The observed limiter failure did not trigger rollback.
+
+Until an edge rejection is demonstrated, budget for Firestore reads on every valid public card request. Monitor aggregate public traffic, quota, 429 and resource outcomes. Keep separate counts for application PIN/profile 429s. Retain aggregate counts and timing without account identifiers, addresses or contact data. Founder acceptance of incident ownership, escalation and privacy procedures remains open. [Live results](phase-8-remote-validation.md)

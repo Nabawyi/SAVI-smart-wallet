@@ -71,8 +71,8 @@ export function myProfile(signal: AbortSignal) {
   return authenticatedRequest<ProfileView>('/api/me/profile', { signal });
 }
 
-export function updateProfile<T extends ProfileSection>(section: T, body: ProfileSections[T] & { version: number }, signal: AbortSignal) {
-  return authenticatedRequest<ProfileView>(`/api/me/profile/${section}`, { method: 'PATCH', body, signal });
+export function updateProfile<T extends ProfileSection>(section: T, body: ProfileSections[T] & { version: number; publication?: { walletId: string; modeVersion: number } }, signal: AbortSignal) {
+  return authenticatedRequest<ProfileView & { publishedWallet?: OwnedWallet }>(`/api/me/profile/${section}`, { method: 'PATCH', body, signal });
 }
 
 async function authenticatedRequest<T>(path: string, options: { method?: 'POST' | 'PATCH'; body?: object; signal?: AbortSignal }) {

@@ -1,0 +1,6 @@
+Social platform icons from Font Awesome Free by Fonticons, Inc.
+https://fontawesome.com/license/free
+Icons licensed under CC BY 4.0: https://creativecommons.org/licenses/by/4.0/
+Brand names and logos are trademarks of their respective owners.
+Google G supplied by Google for Google Sign-In.
+https://developers.google.com/identity/branding-guidelines

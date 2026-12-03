@@ -3,12 +3,14 @@ import {
   normalizeSocialUrl, platforms, profileLimits, profileReadiness,
 } from '../../shared/profile';
 import type { DashboardView, PersonalProfile, Platform, ProfileSection, ProfileView, RecoveryProfile, SocialLink } from '../../shared/profile';
-import type { Firestore } from './firebase/client';
+import { requireWalletOwner } from './authorization';
+import type { OwnedWallet } from '../../shared/wallets';
+import type { Firestore, Write } from './firebase/client';
 import type { UserDocument } from './firebase/models';
 import { ApiError } from './http';
 import { ownedWalletSummary, validateOwnedDocuments } from './ownedWallets';
 import { profileWriteKey } from './security/rateLimits';
-import { boundedInteger, exactObject, invalid, readJson } from './validation';
+import { boundedInteger, exactObject, invalid, readJson, walletIdentifier } from './validation';
 
 const personalFields = Object.keys(emptyPersonal);
 const recoveryFields = Object.keys(emptyRecovery);
@@ -91,14 +93,17 @@ export async function readDashboard(db: Firestore, uid: string): Promise<Dashboa
     wallets: overview.documents.map(({ wallet }) => ownedWalletSummary(wallet)) };
 }
 
-export async function saveProfile(db: Firestore, uid: string, section: ProfileSection, request: Request): Promise<ProfileView> {
+export async function saveProfile(db: Firestore, uid: string, section: ProfileSection, request: Request): Promise<ProfileView & { publishedWallet?: OwnedWallet }> {
   const fields = section === 'personal' ? personalFields : recoveryFields;
-  const { version: inputVersion, ...input } = exactObject(await readJson(request), ['version', ...fields], ['version']);
+  const { version: inputVersion, publication, ...input } = exactObject(await readJson(request), ['version', 'publication', ...fields], ['version']);
   const version = boundedInteger(inputVersion, 0, Number.MAX_SAFE_INTEGER - 1);
   if (!Object.keys(input).length) return invalid();
-  if (!(await isEligible(db, uid))) throw new ApiError('PROFILE_INELIGIBLE');
+  const target = publication === undefined ? undefined : exactObject(publication, ['walletId', 'modeVersion'], ['walletId', 'modeVersion']);
+  const id = target && walletIdentifier(target.walletId);
+  const modeVersion = target && boundedInteger(target.modeVersion, 0, Number.MAX_SAFE_INTEGER - 1);
+  if (!id && !(await isEligible(db, uid))) throw new ApiError('PROFILE_INELIGIBLE');
   const key = await profileWriteKey(uid);
-  return db.transact(async (_read, batch) => {
+  return db.transact(async (read, batch) => {
     const [doc, rate] = await batch([{ collection: 'users', id: uid }, { collection: 'rateLimits', id: key }]);
     const view = profileView(doc, true);
     if (view.versions[section] !== version) throw new ApiError('CONFLICT');
@@ -115,14 +120,31 @@ export async function saveProfile(db: Firestore, uid: string, section: ProfileSe
       const recovery = parseRecovery({ ...view.recovery, ...input }, false);
       patch = { ...recovery, rewardEnabled: Boolean(recovery.rewardMessage), recoveryVersion: version + 1 };
     }
+    const result = profileView({ ...doc, ...patch }, true);
+    const walletWrites: Write[] = [];
+    let publishedWallet: OwnedWallet | undefined;
+    if (id) {
+      const wallet = await requireWalletOwner({ uid }, id, { read });
+      const current = ownedWalletSummary(wallet);
+      const mode = section === 'personal' ? 'personal' : 'lost';
+      if (!current.isEnabled || wallet.mode !== mode || current.modeVersion !== modeVersion) throw new ApiError('CONFLICT');
+      if (section === 'recovery' && !result.readiness.recovery) return invalid();
+      publishedWallet = current;
+      if (!current.profilePublished) {
+        const data = { publishedMode: current.mode, modeVersion: current.modeVersion + 1 };
+        walletWrites.push({ kind: 'patch', collection: 'wallets', id, data, serverTimes: ['updatedAt'] });
+        publishedWallet = ownedWalletSummary({ ...wallet, ...data });
+      }
+    }
     return {
       writes: [
+        ...walletWrites,
         doc ? { kind: 'patch', collection: 'users', id: uid, data: patch, serverTimes: ['updatedAt'] }
           : { kind: 'create', collection: 'users', id: uid, data: { uid, ...patch }, serverTimes: ['createdAt', 'updatedAt'] },
         { kind: rate ? 'patch' : 'create', collection: 'rateLimits', id: key, data: { count: rate && sameWindow ? rate.count + 1 : 1 },
           ...(!sameWindow && { serverTimes: ['windowStartedAt'] }) },
       ],
-      result: profileView({ ...doc, ...patch }, true),
+      result: { ...result, ...(publishedWallet && { publishedWallet }) },
     };
   });
 }

@@ -176,4 +176,47 @@ On December 2, 2026, the local release passed TypeScript, production and develop
 
 Five desktop browser configurations passed built CSP, public-mode and export checks. The encrypted emulator recovery drill restored six collections and rejected tampered archives and overwrites. A 91-file release scan found zero configured private matches. The dependency audit returned zero known advisories after the targeted local tooling update.
 
-Phase 8 is ready for separately approved development validation. Production remains NO-GO. Live revocation, provider flows under enforced CSP, edge throttle behavior, remote CPU, device acceptance, Auth recovery and operational/privacy sign-off remain open. Phase 7 remains deployed. [Security audit](docs/phase-8-security-audit.md) · [Approval scope and release gates](docs/production-readiness-checklist.md)
+At local sign-off, Phase 7 still served development and Phase 8 was ready for remote validation. The deployment and gate decisions below supersede that checkpoint. [Security audit](docs/phase-8-security-audit.md) · [Approval scope and release gates](docs/production-readiness-checklist.md)
+
+## Phase 8 remote development validation · December 2, 2026
+
+After Firebase CLI reauthentication, the development Worker received the single read-only Auth permission and deployed version `6d034fac-a0ac-43ff-917c-ce4f377c0f5d` at 100% traffic. Old tokens were rejected after revocation, password reset, disabling and deletion. On December 3 the deployed Worker also returned HTTP 401 for a genuine Firebase token presented three seconds after expiry. The ledger counts 194 confirmed application requests and conservatively budgets 195/200 for the interrupted first expiry probe. Admin removal, hosted password sign-in under enforced CSP, mode privacy, QR exports and persistent PIN/profile limits passed. Scoped cleanup removed three test wallets, related records, two disposable accounts and the temporary admin grant.
+
+**Production NO-GO.** All 72 requests to one disabled card returned 200 inside 18 seconds despite a deployed threshold of 60/minute. Cloudflare reported three application 429s from separate persistent-limit checks and zero resource failures over 180 observations. PIN issuance and profile mutations exceeded 10 ms CPU in isolated samples. Physical devices, hosted provider continuations, Auth recovery, and operational/privacy approvals remain open. [Release gate statuses and budgets](docs/phase-8-remote-validation.md) · [Cloudflare measurements](docs/phase-8-performance.md#phase-8-development-measurements)
+
+## Phase 8.1 · Public card rate limiting
+
+The December 3 retest passed the live throttle gate on the existing development configuration. Of 63 sequential requests to one isolated disabled wallet, 61 returned HTTP 200 and two returned HTTP 429 with `Retry-After: 60`. Access resumed on the same connection after the retry window. The dedicated customer and administrator controls passed, including normal-user denial. The original no-429 result remains unexplained.
+
+The separately approved run consumed 70/80 API requests, 70/100 estimated Firestore reads and 2/8 mutations at concurrency one. A follow-up read verified deletion of the sole fixture. **Production remains NO-GO.** The deployment uses Workers Free and Spark. Launch quota protection, production CPU headroom, hosted provider continuations, field devices, live provider-outage behavior, Auth recovery and operational/privacy sign-off remain open. [Phase 8.1 results](docs/phase-8-remote-validation.md#phase-81--public-card-limiter-retest)
+
+## Phase 8.2 · Hosted acceptance and quota design
+
+Reviewed the hosted authentication code, CSP and existing Cloudflare evidence. The founder checklist now covers completed Google handoff, real verification and password-reset emails, Firebase session refresh, and the physical-device wallet lifecycle. Automatic return from email actions is unverified because the send paths omit a continuation URL. Record whether the user returned from the action handler manually or automatically.
+
+The proposed SQLite Durable Object would reserve public-read capacity across locations while preserving the approximate edge throttle. The 30,000 public, 10,000 authenticated and 10,000 safety allocations are planning figures. Development remains on the approved release. Phase 8.2 used code review, official documentation and existing evidence. Implementation, deployment, IAM changes, automated live traffic and hosted outage testing require separate approval. **Production remains NO-GO.** [Founder checklist and recovery plans](docs/phase-8-remote-validation.md#phase-82--founder-acceptance-and-reliability-plans) · [Quota design](docs/phase-8-global-quota-design.md) · [Readiness decision](docs/production-readiness-checklist.md)
+
+## MVP customer experience refinement · December 3, 2026
+
+**Local validation passed.** Home now opens the current wallet and links directly to its personal editor, recovery editor, public card and settings. Customers with multiple wallets can select one inline. Wallets have numbered display labels. The four mobile navigation destinations work in Arabic RTL and English LTR.
+
+The personal and recovery editors default to Egypt, display the flag and calling code, and accept 010, 011, 012 and 015 mobile numbers in local, national or international form. Arabic and Western digits normalize to E.164. Other countries use their numbering plans. WhatsApp copying requires an explicit action. Selecting a social platform opens its input. Removing the link clears it from subsequent public reads. Google’s multicolor G, platform icons and the flag ship locally. Icon attribution ships with the site. TikTok's developer guide specifies prior written permission for its logo. Confirm permission for public use before release. [Google branding](https://developers.google.com/identity/branding-guidelines) · [Font Awesome license](https://fontawesome.com/license/free) · [TikTok design guidelines](https://developers.tiktok.com/docs/en/getting-started-design-guidelines)
+
+**Save & Publish** saves the shared section, checks the persistent limit and publishes only the selected wallet in one Firestore transaction. It rechecks the owner, activation, availability, matching mode and versions. The editor displays the public-card link after commit. An incompatible mode offers a save-only path. Existing wallets already publishing that section reflect the edit on their next read. [API contract](docs/phase-3-api.md#phase-6-customer-profile-contracts)
+
+| Local check | Result |
+| --- | --- |
+| TypeScript, production and development builds, Wrangler dry run | Passed |
+| Browser and Worker regressions | 32 passed |
+| Firebase Auth and Firestore, isolated demo project | 23 passed, including single-wallet publication, removal of a public link, multiple-wallet isolation, denial of cross-account and stale requests, and an overlapping administrative disable |
+| Compiled workerd and enforced CSP | Eight API checks, protected public HTML, local Google icon, and five desktop browser configurations passed |
+| Credential and private-artifact scan | 101 files scanned across both builds and the dry-run bundle, zero matches |
+
+The test suite generated mobile screenshots under `test-results/ux/dashboard-en.png` and `test-results/ux/dashboard-ar.png`. The screenshots use a 320 CSS-pixel viewport and disposable records. Field-device acceptance and live performance of this revision await a separately approved development deployment. Production and recovery gates remain open.
+
+**Files in this refinement**
+
+- Dashboard and forms — `src/dashboard/{Dashboard,ProfileEditor,WalletModeControl,WalletPicker}.tsx`, `src/pages/{AuthPage,CardPage,MyWallets,PublicWalletProfile,WalletActivation}.tsx`, `src/components/{BrandIcon,ProfileCard}.tsx`, both locale dictionaries and `src/styles/app.css`.
+- Validation and API — `shared/profile.ts`, `src/auth/apiClient.ts`, `worker/src/{authorization,profile}.ts`, package manifest and lockfile.
+- Assets — `public/google-g.svg`, `public/eg.svg`, `public/brand-notices.txt` and `public/licenses/flag-icons-MIT.txt`.
+- Verification and documentation — `tests/{firebase-emulator,secure-api}.spec.ts`, `scripts/phase8-workerd-check.mjs`, the Phase 3 API, Phase 6 dashboard and Phase 7 public modes guides, and this log.

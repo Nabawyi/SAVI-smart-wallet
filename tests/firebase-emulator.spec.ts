@@ -79,11 +79,12 @@ test('registers, verifies, persists, signs out, rejects incorrect credentials an
   }
   await page.getByRole('button', { name: en.auth.checkVerification }).click();
   await expect(page).toHaveURL(/dashboard$/);
-  await expect(page.getByRole('heading', { name: en.auth.accountTitle })).toBeVisible();
+  await expect(page.getByRole('heading', { name: en.dashboard.overview })).toBeVisible();
   await page.reload();
-  await expect(page.getByRole('heading', { name: en.auth.accountTitle })).toBeVisible();
+  await expect(page.getByRole('heading', { name: en.dashboard.overview })).toBeVisible();
+  await page.getByRole('link', { name: en.ux.settings }).click();
   await page.getByRole('button', { name: en.auth.logout }).click();
-  await expect(page).toHaveURL(/login$/);
+  await expect(page).toHaveURL(/login(?:\?next=.*)?$/);
 
   await page.getByLabel(en.auth.email).fill(email);
   await page.getByLabel(en.auth.password).fill('incorrect-emulator-password');
@@ -600,7 +601,7 @@ test('Phase 5 activation preserves the QR destination through registration and r
     // The Auth emulator issues unsigned tokens. The Worker suite separately checks signed tokens.
     const uid = claims?.aud === 'demo-savi' && claims.email === email && claims.email_verified === true
       ? claims.sub ?? null : null;
-    if (path === '/api/me/profile' && search === '?overview=1' && rejectFirstDashboard) {
+    if (path === '/api/me/wallets' && rejectFirstDashboard) {
       rejectFirstDashboard = false;
       await intercept.fulfill({ status: 503, json: { success: false, error: { code: 'UNAVAILABLE' } } });
       return;
@@ -660,16 +661,43 @@ test('Phase 5 activation preserves the QR destination through registration and r
   await page.reload();
   await expect(page.getByRole('heading', { name: ar.activation.successTitle })).toBeVisible();
   expect(posts).toBe(2);
-  await expect(page.getByText(id, { exact: true })).toBeVisible();
+  await expect(page.getByText(id, { exact: true })).toHaveCount(0);
   await page.getByRole('link', { name: ar.activation.myWallets }).click();
   await expect(page).toHaveURL(/dashboard$/);
-  await expect(page.getByRole('heading', { name: ar.wallets.title })).toBeVisible();
-  await expect(page.getByText(id, { exact: true })).toBeVisible();
-  await expect(page.getByText(ar.wallets.enabled, { exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: ar.ux.current })).toBeVisible();
+  const main = page.getByRole('main');
+  await expect(main.getByRole('link', { name: ar.activation.viewCard })).toHaveAttribute('href', '/c/' + id);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
-  await page.goBack();
-  await page.getByRole('link', { name: ar.activation.viewCard }).click();
-  await expect(page.getByRole('heading', { name: ar.card.activatedTitle })).toBeVisible();
+  await main.getByRole('link', { name: ar.dashboard.editPersonal }).click();
+  const phone = main.getByLabel(ar.dashboard.fields.phone, { exact: true });
+  const country = main.getByRole('combobox', { name: ar.ux.country.replace('{{field}}', ar.dashboard.fields.phone) });
+  await expect(country).toHaveValue('EG');
+  await expect(main.locator('.calling-code img').first()).toBeVisible();
+  await phone.fill('٠١٠ ١٢٣٤ ٥٦٧٨');
+  await main.getByLabel(ar.dashboard.fields.fullName).fill('ملف تجريبي');
+  await main.getByRole('button', { name: ar.ux.samePhone }).click();
+  await expect(main.getByLabel(ar.dashboard.fields.whatsapp, { exact: true })).toHaveValue('٠١٠ ١٢٣٤ ٥٦٧٨');
+  await expect(main.getByLabel(ar.dashboard.linkUrl)).toHaveCount(0);
+  for (const platform of ['facebook', 'instagram', 'linkedin', 'tiktok', 'x', 'youtube']) {
+    await expect(main.locator('.platform-picker .brand-' + platform)).toBeVisible();
+  }
+  await expect(main.locator('label .brand-whatsapp')).toBeVisible();
+  await main.getByRole('button', { name: ar.dashboard.platforms.instagram }).click();
+  await main.getByLabel(ar.dashboard.linkUrl).fill('@fixture');
+  await expect(main.getByText(ar.ux.disclosure)).toBeVisible();
+  await main.getByRole('button', { name: ar.ux.publish }).click();
+  await expect(main.getByRole('status')).toHaveText(ar.ux.published);
+  await main.getByRole('link', { name: ar.activation.viewCard }).click();
+  await expect(main.getByRole('heading', { name: 'ملف تجريبي' })).toBeVisible();
+  await expect(main.getByRole('link', { name: ar.dashboard.platforms.instagram })).toHaveAttribute('href', 'https://instagram.com/fixture');
+  await page.goto('/dashboard/profile');
+  await expect(main.getByRole('button', { name: ar.dashboard.platforms.instagram })).toHaveAttribute('aria-pressed', 'true');
+  await main.getByRole('button', { name: ar.dashboard.removeLink }).click();
+  await main.getByRole('button', { name: ar.ux.publish }).click();
+  await expect(main.getByRole('status')).toHaveText(ar.ux.published);
+  await main.getByRole('link', { name: ar.activation.viewCard }).click();
+  await expect(main.getByRole('link', { name: ar.dashboard.call })).toHaveAttribute('href', 'tel:+201012345678');
+  await expect(main.getByRole('link', { name: ar.dashboard.platforms.instagram })).toHaveCount(0);
   await expect(page.getByText(email)).toHaveCount(0);
 });
 
@@ -719,7 +747,7 @@ test('Phase 6 profile persistence is owner-only, separates sections, and keeps p
     { uid }, { isAdmin: true }, { version: '0' }, { fullName: '' }, { bio: 'a'.repeat(321) },
     { website: 'javascript:alert(1)' }, { website: 'https://example.test@another.test/' },
     { website: 'data:text/html,test' }, { website: 'file:///tmp/test' },
-    { phone: '01000000000' }, { publicEmail: 'invalid@example' },
+    { phone: '01300000000' }, { publicEmail: 'invalid@example' },
     { socialLinks: [{ platform: 'instagram', label: 'Fixture', url: 'https://instagram.com.example.test/profile' }] },
     { socialLinks: [{ platform: 'instagram', label: 'Fixture', url: 'https://instagram.com/profile', hidden: true }] },
   ]) {
@@ -849,8 +877,6 @@ test('Phase 6 verified owner edits private profiles and navigates paginated wall
   const localDb = emulatorDb();
   const ids = await Promise.all(Array.from({ length: 13 }, (_, index) => ownedProfileFixture(localDb, localId, index !== 0)));
   const api = activationApi(localDb);
-  let releaseOverview!: () => void;
-  const wait = new Promise<void>((resolve) => { releaseOverview = resolve; });
   await page.route('**/api/**', async (intercept) => {
     const incoming = intercept.request();
     const { pathname, search } = new URL(incoming.url());
@@ -858,7 +884,6 @@ test('Phase 6 verified owner edits private profiles and navigates paginated wall
     const claims = token ? decodeJwt(token) : null;
     // Signed Firebase tokens are checked in the Worker suite. These unsigned claims are Auth emulator fixtures only.
     const uid = claims?.aud === 'demo-savi' && claims.sub === localId && claims.email_verified === true ? localId : null;
-    if (pathname === '/api/me/profile' && search === '?overview=1') await wait;
     const response = await api.call(pathname + search, uid, incoming.method(), incoming.postDataJSON() ?? undefined);
     await intercept.fulfill({ status: response.status, headers: Object.fromEntries(response.headers), body: await response.text() });
   });
@@ -873,49 +898,49 @@ test('Phase 6 verified owner edits private profiles and navigates paginated wall
   await expect(page.getByLabel(en.dashboard.fields.fullName)).toBeEmpty();
   await expect(page.getByLabel(en.dashboard.fields.publicEmail)).toBeEmpty();
   const main = page.getByRole('main');
-  const nav = page.getByRole('navigation', { name: en.dashboard.navigation });
+  const nav = page.locator('.customer-sidebar nav');
   const htmlText = '<img src=x onerror=alert(1)>';
   const save = () => main.getByRole('button', { name: en.dashboard.save }).click();
-  await page.getByLabel(en.dashboard.fields.phone).fill('123');
+  await page.getByLabel(en.dashboard.fields.phone, { exact: true }).fill('123');
   await save();
   await expect(page.getByText(en.dashboard.validation.phone)).toBeVisible();
   await page.getByLabel(en.dashboard.fields.fullName).fill('اسم تجريبي');
   await page.getByLabel(en.dashboard.fields.bio).fill(htmlText);
-  await page.getByLabel(en.dashboard.fields.phone).fill('+12025550100');
+  await main.getByRole('combobox', { name: en.ux.country.replace('{{field}}', en.dashboard.fields.phone) }).selectOption('US');
+  await page.getByLabel(en.dashboard.fields.phone, { exact: true }).fill('2025550100');
   await page.getByLabel(en.dashboard.fields.website).fill('https://example.test');
-  await main.getByRole('button', { name: en.dashboard.addLink }).click();
-  await page.getByLabel(en.dashboard.platform).selectOption('instagram');
+  await main.getByRole('button', { name: en.dashboard.platforms.instagram }).click();
   await page.getByLabel(en.dashboard.linkLabel).fill('Fixture link');
   await page.getByLabel(en.dashboard.linkUrl).fill('https://www.instagram.com/fixture');
   await save();
   await expect(main.getByRole('status')).toHaveText(en.dashboard.saved);
   await page.getByLabel(en.dashboard.fields.bio).fill('Discard this fixture draft');
-  await nav.getByRole('link', { name: en.dashboard.recovery }).click();
+  await main.getByRole('link', { name: en.dashboard.recovery }).click();
   await expect(page.getByRole('button', { name: en.dashboard.stay })).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(page.getByLabel(en.dashboard.fields.bio)).toHaveValue('Discard this fixture draft');
-  await nav.getByRole('link', { name: en.dashboard.recovery }).click();
+  await main.getByRole('link', { name: en.dashboard.recovery }).click();
   await main.getByRole('button', { name: en.dashboard.leave }).click();
-  const recoveryPhone = page.getByLabel(en.dashboard.fields.recoveryPhone);
+  const recoveryPhone = page.getByLabel(en.dashboard.fields.recoveryPhone, { exact: true });
   await expect(recoveryPhone).toBeEmpty();
   await main.getByRole('button', { name: en.dashboard.copyPhone }).click();
-  await expect(recoveryPhone).toHaveValue('+12025550100');
+  await expect(recoveryPhone).toHaveValue('(202) 555-0100');
   await recoveryPhone.fill('+12025550101');
   await page.getByLabel(en.dashboard.fields.rewardMessage).fill('Local reward fixture');
   await save();
   await expect(main.getByRole('status')).toHaveText(en.dashboard.saved);
   await page.reload();
-  await expect(recoveryPhone).toHaveValue('+12025550101');
+  await expect(recoveryPhone).toHaveValue('(202) 555-0101');
   const competing = await api.call('/api/me/profile/recovery', localId, 'PATCH', { version: 1, recoveryWhatsapp: '+12025550102' });
   expect(competing.status).toBe(200);
   await recoveryPhone.fill('+12025550103');
   await save();
   await expect(main.getByRole('alert')).toHaveText(en.dashboard.conflict);
   await main.getByRole('button', { name: en.dashboard.reload }).click();
-  await expect(recoveryPhone).toHaveValue('+12025550101');
-  await expect(page.getByLabel(en.dashboard.fields.recoveryWhatsapp)).toHaveValue('+12025550102');
+  await expect(recoveryPhone).toHaveValue('(202) 555-0101');
+  await expect(page.getByLabel(en.dashboard.fields.recoveryWhatsapp, { exact: true })).toHaveValue('(202) 555-0102');
 
-  await nav.getByRole('link', { name: en.dashboard.preview }).click();
+  await main.getByRole('link', { name: en.dashboard.preview }).click();
   await expect(main.getByText(en.dashboard.privateNote)).toBeVisible();
   await expect(main.getByText(htmlText, { exact: true })).toBeVisible();
   await expect(main.locator('img')).toHaveCount(0);
@@ -931,16 +956,15 @@ test('Phase 6 verified owner edits private profiles and navigates paginated wall
   await expect(main.getByText(email)).toHaveCount(0);
 
   await nav.getByRole('link', { name: en.dashboard.overview }).click();
-  await expect(main.getByRole('status')).toHaveText(en.auth.working);
-  releaseOverview();
-  await expect(main.locator('.customer-metrics dd')).toHaveText(['13', '12', '1']);
-  await expect(main.locator('.customer-wallet-list li')).toHaveCount(4);
+  await expect(main.getByRole('combobox', { name: en.ux.wallet, exact: true })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  await page.screenshot({ path: 'test-results/ux/dashboard-en.png', fullPage: true, style: '.firebase-emulator-warning { position: static !important; }' });
   await nav.getByRole('link', { name: en.wallets.title }).click();
   await expect(main.locator('.customer-wallet-list li')).toHaveCount(12);
   await expect(main.getByText(en.wallets.total.replace('{{total}}', '13'))).toBeVisible();
   await main.getByRole('button', { name: en.wallets.more }).click();
   await expect(main.locator('.customer-wallet-list li')).toHaveCount(13);
-  const wallet = main.locator('.customer-wallet-list li').filter({ hasText: ids[0]! });
+  const wallet = main.locator('.customer-wallet-list li').filter({ has: page.locator('a[href$="/' + ids[0] + '"]') });
   const expectedUrl = await wallet.getByRole('link', { name: en.activation.viewCard }).getAttribute('href');
   expect(expectedUrl).toMatch(new RegExp(`^http://127\\.0\\.0\\.1:[0-9]+/c/${ids[0]}$`));
   await wallet.getByRole('link', { name: en.dashboard.walletDetails }).click();
@@ -964,35 +988,32 @@ test('Phase 6 verified owner edits private profiles and navigates paginated wall
 
   await expect(main.getByRole('button', { name: en.publicModes.switchLost })).toHaveCount(0);
   await nav.getByRole('link', { name: en.wallets.title }).click();
-  const enabledEntry = main.locator('.customer-wallet-list li').filter({ has: page.getByRole('button', { name: en.publicModes.switchLost }) }).first();
-  const modePath = await enabledEntry.getByRole('link', { name: en.dashboard.walletDetails }).getAttribute('href');
-  const enabledWallet = main.locator('.customer-wallet-list li').filter({ hasText: modePath!.split('/').at(-1)! });
-  const publicUrl = await enabledWallet.getByRole('link', { name: en.activation.viewCard }).getAttribute('href');
+  const enabledEntry = main.locator('.customer-wallet-list li').filter({ has: page.getByText(en.wallets.enabled, { exact: true }) }).first();
+  const entry = enabledEntry.getByRole('link', { name: en.dashboard.walletDetails });
+  const modePath = await entry.getAttribute('href');
+  const publicUrl = await enabledEntry.getByRole('link', { name: en.activation.viewCard }).getAttribute('href');
   expect(modePath).toBeTruthy();
   expect(publicUrl).toBeTruthy();
-  await enabledWallet.getByRole('button', { name: en.publicModes.switchLost }).click();
-  const confirmation = enabledWallet.getByRole('region', { name: en.publicModes.confirmLost });
-  await expect(confirmation.getByText('+12025550101')).toBeVisible();
-  await expect(confirmation.getByText(en.publicModes.lostDisclosure)).toBeVisible();
-  const beforeConfirm = (await (await api.call('/api/me' + modePath!.replace('/dashboard', ''), localId)).json()).data;
-  expect(beforeConfirm).toMatchObject({ mode: 'personal', profilePublished: false });
-  await confirmation.getByRole('button', { name: en.publicModes.confirmChange }).click();
-  await expect(enabledWallet.getByRole('status')).toHaveText(en.publicModes.saved);
-  await expect(enabledWallet.getByText(en.home.lostTitle, { exact: true })).toBeVisible();
+  await entry.click();
+  await expect(main.getByText(en.publicModes.lostDisclosure)).toBeVisible();
+  const beforeChange = (await (await api.call('/api/me' + modePath!.replace('/dashboard', ''), localId)).json()).data;
+  expect(beforeChange).toMatchObject({ mode: 'personal', profilePublished: false });
+  await main.getByRole('button', { name: en.publicModes.switchLost }).click();
+  await expect(main.getByText(en.publicModes.saved, { exact: true })).toBeVisible();
+  await expect(main.getByText(en.home.lostTitle, { exact: true })).toBeVisible();
   await page.goto(new URL(publicUrl!).pathname);
   await expect(main.getByRole('heading', { name: en.publicModes.foundHeading })).toBeVisible();
   await expect(main.getByText('اسم تجريبي', { exact: true })).toHaveCount(0);
   await page.goto(modePath!);
   await main.getByRole('button', { name: en.publicModes.switchPersonal }).click();
   await expect(main.getByText(en.publicModes.personalDisclosure)).toBeVisible();
-  await main.getByRole('button', { name: en.publicModes.confirmChange }).click();
   await expect(main.getByText(en.publicModes.saved, { exact: true })).toBeVisible();
   await expect(main.getByRole('link', { name: en.activation.viewCard })).toHaveAttribute('href', publicUrl!);
   await page.goto(new URL(publicUrl!).pathname);
   await expect(main.getByRole('heading', { name: 'اسم تجريبي' })).toBeVisible();
   await expect(main.getByText('Local reward fixture')).toHaveCount(0);
   await page.goto(modePath!);
-  await nav.getByRole('link', { name: en.dashboard.settings }).click();
+  await nav.getByRole('link', { name: en.ux.settings }).click();
   await expect(main.getByText(email)).toBeVisible();
   await expect(main.getByText(en.dashboard.passwordProvider)).toBeVisible();
   await expect(main.getByRole('link', { name: en.auth.forgot })).toHaveAttribute('href', '/forgot-password?next=%2Fdashboard%2Fsettings');
@@ -1001,6 +1022,11 @@ test('Phase 6 verified owner edits private profiles and navigates paginated wall
   await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
   await expect(main.getByRole('heading', { name: ar.dashboard.settings })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  await nav.getByRole('link', { name: ar.dashboard.overview }).click();
+  await expect(main.getByText(ar.ux.current)).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  await page.screenshot({ path: 'test-results/ux/dashboard-ar.png', fullPage: true, style: '.firebase-emulator-warning { position: static !important; }' });
+  await nav.getByRole('link', { name: ar.ux.settings }).click();
   await main.getByRole('button', { name: ar.auth.logout }).click();
   await expect(page).toHaveURL(/\/login\?next=/);
 });
@@ -1552,4 +1578,43 @@ test('Phase 8 two-wallet lifecycle preserves one permanent identity through publ
     await ok(call('/api/admin/wallets/'+card+'/availability',admin,'PATCH',{isEnabled:enabled,confirm:true}));
     expect(await ok(call(publicPath,null))).toEqual({state:enabled?'activated':'disabled'});
   }
+});
+
+test('save and publish commits only the selected wallet and rejects unauthorized or stale changes atomically', async () => {
+  const db = emulatorDb();
+  const { call } = activationApi(db);
+  const uid = randomUUID();
+  const wallet = await ownedProfileFixture(db, uid, true);
+  const hidden = await ownedProfileFixture(db, uid, true);
+  const disabled = await ownedProfileFixture(db, uid, false);
+  const other = await ownedProfileFixture(db, randomUUID(), true);
+  const patch = (id: string, version: number, modeVersion: number, more = {}) => call('/api/me/profile/personal', uid, 'PATCH',
+    { version, fullName: 'Fixture owner', phone: '01012345678', publication: { walletId: id, modeVersion }, ...more });
+  const read = async (id: string) => (await (await call('/api/cards/' + id, null)).json()).data;
+  expect((await patch(other, 0, 0)).status).toBe(403);
+  expect((await patch(disabled, 0, 0)).status).toBe(409);
+  expect(await db.read('users', uid)).toBeNull();
+  expect(await db.read('rateLimits', await profileWriteKey(uid))).toBeNull();
+  const saved = await patch(wallet, 0, 0);
+  expect(saved.status).toBe(200);
+  expect((await saved.json()).data.publishedWallet).toMatchObject({ publicId: wallet, profilePublished: true, modeVersion: 1 });
+  expect(await read(wallet)).toMatchObject({ mode: 'personal', profile: { phone: '+201012345678' } });
+  expect(await read(hidden)).toEqual({ state: 'activated' });
+  expect((await patch(wallet, 1, 0, { fullName: 'Stale' })).status).toBe(409);
+  expect((await call('/api/me/profile/recovery', uid, 'PATCH', { version: 0, recoveryPhone: '01012345678',
+    publication: { walletId: wallet, modeVersion: 1 } })).status).toBe(409);
+  expect((await db.read('users', uid))?.personalVersion).toBe(1);
+  expect((await db.read('rateLimits', await profileWriteKey(uid)))?.count).toBe(1);
+  const administrator = randomUUID();
+  await emulatorAdmin(administrator);
+  const conflict = await overlapFirestoreRead(
+    (paused) => activationApi(paused).call('/api/me/profile/personal', uid, 'PATCH', {
+      version: 1, fullName: 'Uncommitted fixture', publication: { walletId: hidden, modeVersion: 0 },
+    }),
+    () => call('/api/admin/wallets/' + hidden + '/availability', administrator, 'PATCH', { isEnabled: false, confirm: true }),
+  );
+  expect(conflict.status).toBe(409);
+  expect(await read(hidden)).toEqual({ state: 'disabled' });
+  expect((await db.read('rateLimits', await profileWriteKey(uid)))?.count).toBe(1);
+  expect((await read(wallet)).profile.fullName).toBe('Fixture owner');
 });

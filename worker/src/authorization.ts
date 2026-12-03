@@ -33,7 +33,7 @@ export async function requireAdmin(identity: Identity, connect: () => Pick<Fires
   if (!(await isAdmin(identity, connect()))) throw new ApiError('FORBIDDEN');
 }
 
-export async function requireWalletOwner(identity: Identity, walletId: string, db: Pick<Firestore, 'read'>) {
+export async function requireWalletOwner(identity: Pick<Identity, 'uid'>, walletId: string, db: Pick<Firestore, 'read'>) {
   const wallet = await db.read('wallets', walletIdentifier(walletId));
   if (!wallet || wallet.publicId !== walletId || wallet.ownerUid !== identity.uid || wallet.lifecycleStatus !== 'activated') {
     throw new ApiError('FORBIDDEN');

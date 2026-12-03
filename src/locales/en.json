@@ -183,7 +183,7 @@
   },
   "dashboard": {
     "navigation": "Your SAVI dashboard",
-    "overview": "Overview",
+    "overview": "Home",
     "personal": "Personal profile",
     "recovery": "Recovery information",
     "preview": "Private previews",
@@ -215,7 +215,7 @@
       "recovery": "Anyone with a wallet’s QR link can see these saved recovery contacts and reward when you publish Lost Mode for that wallet."
     },
     "ineligible": "Activate a SAVI wallet before saving your profile.",
-    "contactHint": "Enter phone numbers with a + and country code. Clear optional fields to remove them from published cards.",
+    "contactHint": "Only your name is required for a personal profile. Phone numbers are checked for format. Ownership is unverified.",
     "fields": {
       "fullName": "Full name",
       "professionalTitle": "Job title",
@@ -229,7 +229,7 @@
       "recoveryWhatsapp": "Recovery WhatsApp number",
       "rewardMessage": "Optional reward message"
     },
-    "socialHint": "Use an HTTPS link for each profile or website. You can edit the labels and change the order.",
+    "socialHint": "Choose a platform to add its link. Enter a username or an HTTPS profile URL.",
     "platform": "Platform",
     "linkNumber": "Link {{number}}",
     "linkLabel": "Link label",
@@ -249,13 +249,14 @@
       "custom": "Custom link"
     },
     "validation": {
-      "phone": "Enter a valid international number with its country code.",
+      "phone": "Check the number and selected country. For Egypt, enter an 11-digit mobile number starting with 010, 011, 012 or 015.",
       "email": "Enter a valid contact email address.",
       "url": "Enter a valid HTTPS website URL.",
       "text": "Check the text and its length.",
       "name": "Enter your full name.",
       "linkLabel": "Enter a short label for the link.",
-      "social": "Enter a valid HTTPS link for the selected platform."
+      "social": "Enter a valid HTTPS link for the selected platform.",
+      "recoveryContact": "Add a phone or WhatsApp number to publish recovery details."
     },
     "copyPhone": "Use personal phone",
     "copyWhatsapp": "Use personal WhatsApp",
@@ -265,7 +266,7 @@
     "conflict": "This section changed since you opened it. Review the latest saved version before saving again.",
     "invalid": "Check the fields before saving.",
     "limited": "Too many saves. Wait a minute and try again.",
-    "saveError": "We couldn’t save your changes. Try again.",
+    "saveError": "We couldn’t confirm the save. Reload the saved version to check before trying again.",
     "reload": "Discard draft and load saved version",
     "unsaved": "Unsaved changes",
     "leavePrompt": "You have unsaved changes. Leave this page and discard the draft?",
@@ -305,21 +306,21 @@
     "locationUnsupported": "This browser does not support location sharing. You can still use the contact options above.",
     "locationInsecure": "Location sharing needs a secure page. You can still use the contact options above.",
     "modeDisabled": "Mode changes are unavailable while this wallet is disabled.",
-    "detailsPublic": "This wallet can display its current mode’s details to anyone with its QR link.",
-    "detailsHidden": "This wallet’s shared profile details are hidden from its QR link.",
-    "switchLost": "Switch to Lost Mode",
-    "switchPersonal": "Switch to Personal Mode",
+    "detailsPublic": "Visible on the public card",
+    "detailsHidden": "Profile hidden",
+    "switchLost": "Show Lost Mode",
+    "switchPersonal": "Show Personal Mode",
     "hideProfile": "Hide public details",
     "publishProfile": "Publish current mode",
     "confirmLost": "Share recovery details",
     "confirmPersonal": "Share personal details",
     "confirmChange": "Confirm change",
     "cancel": "Cancel",
-    "lostDisclosure": "Anyone with this wallet’s QR link can see your configured recovery phone, WhatsApp, and reward message. The card will stop displaying your personal details. Future saved recovery edits will appear on this card.",
-    "personalDisclosure": "Anyone with this wallet’s QR link can see your saved name, job title, bio, personal contacts, website, and social links. The card will stop displaying recovery details. Future saved personal edits will appear on this card.",
+    "lostDisclosure": "Show only your recovery contacts and optional reward to anyone who scans this wallet.",
+    "personalDisclosure": "Show your saved personal details and links to anyone who scans this wallet. Recovery contacts stay hidden.",
     "hideExplanation": "This wallet will keep its current mode and show a generic page to anyone with its QR link.",
     "notConfigured": "Not configured",
-    "noRecoveryWarning": "There are no recovery contact options configured. The finder will see a recovery page without a way to contact you.",
+    "noRecoveryWarning": "Add a recovery phone or WhatsApp number to use Lost Mode.",
     "saved": "Wallet updated.",
     "modeError": "SAVI couldn’t confirm the change. Review the wallet’s current settings or reload to check.",
     "modeConflict": "This wallet changed since you opened the page. Review its current mode and availability before trying again."
@@ -483,5 +484,24 @@
       "disableWallet": "Disable this wallet and block its public page and PIN operations?",
       "enableWallet": "Restore this wallet’s administrative availability?"
     }
+  },
+  "ux": {
+    "walletNumber": "Wallet {{number}}",
+    "wallet": "Wallet",
+    "choose": "Choose a wallet",
+    "linkedWallet": "Selected wallet",
+    "current": "Current wallet",
+    "walletSettings": "Wallet settings",
+    "country": "Country for {{field}}",
+    "samePhone": "Use the same phone number for WhatsApp",
+    "shared": "Changes also appear on your other wallets already showing this profile.",
+    "saveOnly": "Save these details without changing which wallets show them.",
+    "publish": "Save & Publish",
+    "published": "Saved and published to your wallet.",
+    "disclosure": "These details will be visible to anyone who scans your wallet QR code or opens its link.",
+    "profile": "My profile",
+    "settings": "Settings",
+    "chooseToPublish": "Choose a wallet above to publish. You can also save these details for later.",
+    "recoveryHint": "Add a phone or WhatsApp number for the finder. The reward is optional. We check number format only."
   }
 }

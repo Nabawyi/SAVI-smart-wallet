@@ -1,3 +1,4 @@
+import { BrandIcon } from '../components/BrandIcon';
 import { CreditCard, MapPin, ShieldAlert } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -24,13 +25,13 @@ export function PublicRecoveryProfile({ profile }: { profile?: Partial<RecoveryP
     {(!phone && !whatsapp) && <div className="notice">
       <p>{t('publicModes.recoveryFallback')}</p><Link className="text-link" to="/support">{t('common.support')}</Link>
     </div>}
+    {whatsapp && <LocationDraft key={whatsapp} whatsapp={whatsapp} />}
+    {phone && !whatsapp && <p className="small-copy">{t('publicModes.locationNeedsWhatsapp')}</p>}
     {profile?.rewardMessage && <section className="customer-card">
       <h2>{t('publicModes.rewardTitle')}</h2>
       <p className="profile-plain-text" dir="auto">{profile.rewardMessage}</p>
       <p className="small-copy">{t('publicModes.rewardNotice')}</p>
     </section>}
-    {whatsapp && <LocationDraft key={whatsapp} whatsapp={whatsapp} />}
-    {phone && !whatsapp && <p className="small-copy">{t('publicModes.locationNeedsWhatsapp')}</p>}
   </PagePanel>;
 }
 
@@ -97,7 +98,7 @@ function LocationDraft({ whatsapp }: { whatsapp: string }) {
     {draft && <>
       <h2>{t('publicModes.locationReview')}</h2>
       <p className="profile-plain-text recovery-draft" dir="auto">{message}</p>
-      <a className="button button-primary" href={draft} target="_blank" rel="noopener noreferrer">{t('publicModes.openWhatsapp')}</a>
+      <a className="button button-primary" href={draft} target="_blank" rel="noopener noreferrer"><BrandIcon platform="whatsapp" />{t('publicModes.openWhatsapp')}</a>
     </>}
     <button type="button" className="button button-outline" onClick={() => {
       requestId.current++;

@@ -1,4 +1,4 @@
-﻿import { Miniflare, convertV4MiniflareOptions } from 'miniflare';
+import { Miniflare, convertV4MiniflareOptions } from 'miniflare';
 import { readdirSync, readFileSync, existsSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
 import { parseEnv } from 'node:util';
@@ -55,6 +55,11 @@ try {
       const response=await tab.goto(new URL(route,await worker.ready).href);
       if(!response.headers()['content-security-policy']?.includes("default-src 'self'")) throw Error('Missing enforced CSP');
       await tab.getByRole('main').waitFor();
+    }
+    await tab.goto(new URL('/login',await worker.ready).href);
+    const google = tab.locator('.google-sign-in img');
+    if (await google.getAttribute('src') !== '/google-g.svg' || !(await google.evaluate(image => image.decode().then(() => image.naturalWidth > 0)))) {
+      throw Error('Local Google branding failed under CSP');
     }
     const en=JSON.parse(readFileSync('src/locales/en.json','utf8'));
     const ar=JSON.parse(readFileSync('src/locales/ar.json','utf8'));

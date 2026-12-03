@@ -389,3 +389,34 @@
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; transition-duration: 0s !important; }
 }
+
+.google-sign-in, .google-sign-in:hover { background: #fff; color: #1f1f1f; border: 1px solid #747775; gap: 12px; }
+.google-sign-in img, .brand-icon { flex: none; object-fit: contain; }
+.brand-facebook { color: #0866ff; }
+.brand-linkedin { color: #0a66c2; }
+.brand-whatsapp { color: #25d366; }
+.brand-youtube { color: #ff0033; }
+.field label svg, .profile-link legend svg { display: inline-block; vertical-align: middle; }
+.phone-input { display: grid; direction: ltr; grid-template-columns: minmax(6rem, 35%) minmax(0, 1fr); gap: .5rem; }
+.field input, .field textarea, .phone-input select { width: 100%; min-width: 0; }
+.platform-picker, .wallet-picker, .publication-action { display: flex; flex-wrap: wrap; align-items: center; gap: .65rem; }
+.wallet-picker .field { min-width: 0; }
+.platform-picker .button { min-height: 44px; }
+.platform-picker [aria-pressed=true] { border-color: var(--color-accent); }
+.publication-action { border-block-start: 1px solid #c3c3c6; padding-block-start: 1rem; }
+.publication-action p { flex-basis: 100%; }
+.customer-preview-links a { display: inline-flex; align-items: center; gap: .6rem; min-height: 44px; }
+
+.calling-code { display: grid; position: relative; align-items: center; border: 1px solid #514c51; border-radius: 4px; }
+.calling-code > span { display: flex; gap: .35rem; align-items: center; justify-content: center; white-space: nowrap; }
+.calling-code select { position: absolute; inset: 0; height: 100%; opacity: 0; cursor: pointer; }
+.calling-code:focus-within { outline: 2px solid var(--color-paper); outline-offset: 2px; }
+.wallet-picker { display: grid; justify-items: start; }
+.wallet-picker .field { width: 100%; }
+@media (max-width: 600px) {
+  .customer-sidebar { padding: .35rem; }
+  .customer-sidebar nav { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .15rem; }
+  .customer-sidebar nav a { flex-direction: column; justify-content: center; text-align: center; gap: .25rem; padding: .4rem .1rem; font-size: .78rem; }
+}
+
+.customer-main .text-link, .panel-content .customer-actions a { min-height: 44px; display: inline-flex; align-items: center; }

@@ -1,3 +1,4 @@
+import parsePhoneNumber, { type CountryCode } from 'libphonenumber-js/max';
 import type { OwnedWallet } from './wallets';
 
 export const platforms = ['facebook', 'instagram', 'linkedin', 'tiktok', 'snapchat', 'x', 'youtube', 'custom'] as const;
@@ -53,12 +54,18 @@ export function normalizeProfileText(value: unknown, max: number, multiline = fa
   return clean;
 }
 
-export function normalizeProfilePhone(value: unknown): string | null {
+export function normalizeProfilePhone(value: unknown, country: CountryCode = 'EG'): string | null {
   const text = normalizeProfileText(value, profileLimits.phone);
   if (!text) return text;
   const number = text.replace(/[\u0660-\u0669\u06f0-\u06f9]/gu, (digit) => String(digit.charCodeAt(0) & 15))
-    .replace(/[ ().-]/g, '');
-  return /^\+[1-9][0-9]{6,14}$/.test(number) ? number : null;
+    .replace(/[ ().-]/g, '').replace(/^00/, '+');
+  if (!/^\+?\d{4,15}$/.test(number)) return null;
+  if (number.startsWith('+20') || (country === 'EG' && !number.startsWith('+'))) {
+    const national = number.startsWith('+20') ? number.slice(3) : number.replace(/^0/, '');
+    return /^1[0125]\d{8}$/.test(national) ? '+20' + national : null;
+  }
+  const parsed = parsePhoneNumber(number, { defaultCountry: country, extract: false });
+  return parsed?.isValid() ? parsed.number : null;
 }
 
 export function normalizeContactEmail(value: unknown): string | null {
@@ -83,6 +90,11 @@ export function normalizeProfileUrl(value: unknown): string | null {
 }
 
 export function normalizeSocialUrl(value: unknown, platform: Platform): string | null {
+  if (platform !== 'custom' && typeof value === 'string' && /^@?[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,63}$/.test(value)
+    && !value.includes('..')) {
+    const prefix = { linkedin: 'in/', tiktok: '@', youtube: '@', snapchat: 'add/', facebook: '', instagram: '', x: '' }[platform];
+    value = 'https://' + hostedPlatforms[platform][0] + '/' + prefix + value.replace(/^@/, '');
+  }
   const href = normalizeProfileUrl(value);
   if (!href || platform === 'custom') return href;
   const url = new URL(href);

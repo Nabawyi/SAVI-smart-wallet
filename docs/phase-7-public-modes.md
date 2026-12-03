@@ -4,7 +4,7 @@ Phase 7 serves public Personal Mode and Lost Mode at the existing permanent `/c/
 
 ## Owner controls and consent
 
-The My Wallets list and wallet details page show the last authoritative mode and availability. An enabled wallet's verified owner can confirm a change to either mode, publish the details for its current mode, or hide its public details while retaining the mode. The confirmation explains which stored details will be accessible to anyone with the QR link. Before a Lost Mode confirmation, the dashboard loads and shows the current recovery phone and WhatsApp. The owner sees a warning if both are missing and can still choose the branded recovery page.
+In the local MVP refinement, My Wallets links to each wallet’s settings. Both mode actions explain which details will become public. Choosing Lost Mode with no recovery contact offers a direct link to the recovery editor. The settings page also lets owners hide the current profile. In either editor, Save & Publish applies to the selected wallet in its current mode. The owner can save the other section without switching modes. [Profile write contract](phase-3-api.md#phase-6-customer-profile-contracts)
 
 The Worker verifies the Firebase ID token and email claim, then checks the wallet's owner, lifecycle and availability in the Firestore transaction. The dashboard sends the current mode version. A conflicting version or administrative disabling returns HTTP 409. The UI reloads the wallet's authoritative summary after an uncertain result and reports a successful change only after the update returns success.
 

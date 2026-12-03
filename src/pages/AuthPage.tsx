@@ -105,7 +105,7 @@ export function AuthPage({ view }: { view: AuthView }) {
       </p>}
       {view !== 'forgot' && (
         <>
-          <button className="button button-outline full-width" type="button" disabled={disabled} onClick={googleSignIn}>{t('auth.google')}</button>
+          <button className="button google-sign-in full-width" type="button" disabled={disabled} onClick={googleSignIn}><img src="/google-g.svg" alt="" width="20" height="20" />{t('auth.google')}</button>
           <div className="form-divider"><span>{t('auth.or')}</span></div>
         </>
       )}

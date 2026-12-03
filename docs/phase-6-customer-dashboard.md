@@ -6,7 +6,7 @@ Phase 6 adds a private dashboard for verified Firebase accounts. It uses the exi
 
 | Route | What it provides |
 | --- | --- |
-| `/dashboard` | Welcome and initials, Firestore wallet totals, profile readiness, and a four-wallet preview |
+| `/dashboard` | Current wallet, inline wallet selection, mode, editing and public preview |
 | `/dashboard/wallets` | Cursor-paginated wallet list, total count, activation date, administrative availability, mode, and QR links |
 | `/dashboard/wallets/:publicId` | Owner-only details, permanent QR preview, link copy, and public card navigation |
 | `/dashboard/profile` | Personal and contact information, ordered social links, and website editor |
@@ -18,7 +18,7 @@ The verified-account guard preserves exact internal dashboard destinations throu
 
 ## Shared data model
 
-The Worker uses one `users/{uid}` document for both sections. Every activated wallet continues to reference the account through its existing `ownerUid`. The write eligibility check accepts enabled or disabled activated wallets. It uses the owner and lifecycle fields and reads at most one wallet. The first successful save creates the profile. Each edit writes only the profile and its rate-limit record.
+The Worker uses one `users/{uid}` document for both sections. Every activated wallet continues to reference the account through its existing `ownerUid`. The write eligibility check accepts enabled or disabled activated wallets. It uses the owner and lifecycle fields and reads at most one wallet. The first successful save creates the profile. A save updates the profile and its rate-limit record. Save & Publish can also update the selected wallet in that transaction.
 
 | Area | Stored fields and limits |
 | --- | --- |
@@ -28,7 +28,7 @@ The Worker uses one `users/{uid}` document for both sections. Every activated wa
 | Recovery | Independent `recoveryPhone`, `recoveryWhatsapp`, and `rewardMessage` up to 180 characters. `rewardEnabled` follows whether there is a saved reward message. |
 | Metadata | Firebase `uid`, Firestore-managed `createdAt` and `updatedAt`, and independent `personalVersion` and `recoveryVersion`. |
 
-Telephone values accept an international country code with ASCII, Arabic-Indic, or Eastern Arabic numerals and common separators. The stored format starts with `+` and contains digits only. WhatsApp links use the digits without the `+`. Contact email is explicitly entered by the owner. The signed-in Firebase name can personalize the private greeting. Initials use the saved profile name, with a neutral fallback. The dashboard does not load Firebase profile photos.
+Egypt is the default for all four contact fields. Egyptian mobile numbers accept 010, 011, 012 or 015 and eight further digits. The local leading zero is optional. International input accepts + and 00, Arabic and Western digits, and common separators. Other countries use their numbering plans. Only format is validated. The stored format starts with `+` and contains digits only. WhatsApp links use the digits without the `+`. Contact email is explicitly entered by the owner. Initials use the saved profile name, with a neutral fallback. The dashboard does not load Firebase profile photos.
 
 Links require HTTPS with no embedded credentials. Social validation checks the selected platform's host and rejects lookalike hosts and known redirect routes. Supported labels include Facebook, Instagram, LinkedIn, TikTok, Snapchat, X, YouTube, and custom links. The Worker does not fetch link destinations. Profile text renders as plain text.
 
@@ -55,7 +55,7 @@ Both types of save use the same account-scoped transaction to read the current p
 
 The personal preview displays saved initials, name, title, bio, contacts, website, and social links when present. The recovery preview displays a generic lost-wallet heading and only the saved recovery phone, WhatsApp, and optional reward. Both previews require a verified account and use its own profile.
 
-Phase 7 adds mode controls on My Wallets and the individual wallet details page. The owner confirms disclosure for a wallet and mode and can hide it again. Publishing makes only that mode's saved fields accessible through the permanent QR link, including later changes to the shared section. The dashboard previews are still private. [Phase 7 publication and mode switching](phase-7-public-modes.md)
+In the local MVP refinement, My Wallets links to settings for each wallet. An explicit mode action discloses the selected profile. Owners can hide it again in those settings. Publishing makes only that mode's saved fields accessible through the permanent QR link, including later changes to the shared section. The dashboard previews are still private. [Phase 7 publication and mode switching](phase-7-public-modes.md)
 
 Full CSP enforcement, Firebase ID token revocation and disabled-account validation, and the account data-removal process are mandatory before production. [Backend security](phase-3-security.md#customer-profile-privacy)
 

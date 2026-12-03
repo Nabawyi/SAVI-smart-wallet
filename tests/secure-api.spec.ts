@@ -308,3 +308,21 @@ test('validation rejects large, malformed, extra-field and unsafe inputs', async
   expect(() => phoneNumber('123')).toThrow();
   expect(() => boundedInteger(51, 1, 50)).toThrow();
 });
+
+test('Egyptian mobile formats and international numbers normalize consistently', () => {
+  for (const prefix of ['10', '11', '12', '15']) {
+    const national = prefix + '12345678';
+    for (const value of ['0' + national, national, '+20' + national, '0020' + national]) {
+      expect(normalizeProfilePhone(value)).toBe('+20' + national);
+    }
+  }
+  expect(normalizeProfilePhone('٠١٠ (١٢٣٤) ٥٦٧٨')).toBe('+201012345678');
+  expect(normalizeProfilePhone('020 7946 0018', 'GB')).toBe('+442079460018');
+  expect(normalizeProfilePhone('+12025550100')).toBe('+12025550100');
+  for (const value of ['01312345678', '0101234', '010123456789', '+2001012345678', '+20201012345678', '+12001234567']) {
+    expect(normalizeProfilePhone(value)).toBeNull();
+  }
+  expect(normalizeSocialUrl('@example', 'tiktok')).toBe('https://tiktok.com/@example');
+  expect(normalizeSocialUrl('https://example.test/person', 'x')).toBeNull();
+  expect(normalizeSocialUrl('javascript:example', 'x')).toBeNull();
+});

@@ -1,38 +1,27 @@
-﻿# Production readiness decision
+# Production readiness decision
 
-**Production NO-GO.** Phase 8 is local. The deployed development Worker remains Phase 7. No pilot risk has been accepted.
+**Production NO-GO.** Phase 8 is deployed only to the existing Workers Free development Worker using Firebase Spark. The Phase 8.1 retest verified the deployed edge throttle. Launch quota protection and the remaining production gates are open.
 
-| Gate | Evidence and remaining decision |
-| --- | --- |
-| Enforced CSP | Local built application sends enforced source directives and loads the tested routes. Confirm hosted Google popup, email actions, exports and full lifecycle on the approved development origin. |
-| Token revocation and account status | Local lookup and Firebase emulator tests cover revocation boundary, password reset, disabled and deleted accounts. Verify a real disposable session before and after revocation, plus admin removal and degraded IAM behavior on development. |
-| Authorization and ownership | Existing direct API tests exercise admin access, cross-account denial, single ownership and transaction conflicts. |
-| PIN and persistent limits | Existing emulator tests exercise one-time consumption, stale PIN version, persistent counters and lost responses. Review founder-operated key rotation before launch. |
-| Public disclosure and location | Phase 7 accepted wallet consent, mode-specific allowlists, disabling precedence, one-time geolocation and manual WhatsApp drafts. Withdrawal applies to the next authoritative read. Visitors may retain prior copies. |
-| Edge abuse and capacity | Local rejection checks and dry-run binding declaration. Verify live approximate throttling, quota reserves, actual workload and location distribution. |
-| CPU and response time | Phase 7 baseline only. Phase 8 adds an Auth lookup. Actual Phase 8 Cloudflare CPU, wall-time and resource-limit outcomes pending. |
-| Critical and high risks | Remediations are local. Close the high revocation release blocker only after approved development validation. Maintain dependency monitoring. |
-| Credentials and recovery | Ignore and artifact checks, local authenticated-encryption and emulator restore evidence. Approve key custody, Auth recovery, retention and end-to-end recovery exercise. |
-| Regression and device support | Local regression and cross-engine shell checks. Real iPhone Safari and Android Chrome acceptance on this release and provider-specific flows remain pending. |
-| Operations and privacy | Founder runbooks cover quota checks, rollback, containment and removal. Require founder acceptance, privacy/legal review, deletion rehearsal and monitoring ownership before production. |
+| Release gate | Decision | Basis |
+| --- | --- | --- |
+| Bounded deployment, narrow IAM and rollback | PASS | Development release at 100%, four secrets preserved, only Auth user lookup added, known Phase 7 rollback version. |
+| Protected sessions and roles | PASS | Genuine expiry (HTTP 401), revocation, reset invalidation, disabling, deletion, fresh sign-in, admin removal and normal-user denial verified. |
+| Degraded live provider behavior | NOT VERIFIED | Local fail-closed checks passed. Shared deployment IAM and provider availability were preserved. |
+| Hosted CSP and tested application paths | PASS | Enforcing header, hosted password login, dashboards, public modes, localized layout and QR file formats verified. |
+| Complete hosted Google sign-in | NOT VERIFIED | Previous testing reached the Google chooser. Founder must complete account selection and reach a usable SAVI session on the deployed CSP. |
+| Hosted email verification | NOT VERIFIED | Hosted registration accepted an email-send request. A later operator action was throttled. Confirm inbox delivery, open the actual verification link, return to SAVI and refresh the session. |
+| Hosted password-reset continuation | NOT VERIFIED | Backend reset invalidation passed. Confirm inbox delivery, complete the browser action, return to SAVI and sign in with the new password. |
+| Privacy and persistent application limits | PASS | Public projections and disabled/hidden protection held. PIN and profile limits survived reauthentication. |
+| Public edge rate limiter | PASS | Phase 8.1 observed 429 on requests 62 and 63 at the configured 60/minute setting. The initial run returned no 429. |
+| Launch quota protection | NOT VERIFIED | Phase 8.2 recommends preserving the edge throttle and prototyping an aggregate Durable Object reservation budget. Founder approval, read reconciliation and availability evidence are pending. |
+| Free-tier production headroom | NOT VERIFIED | Successful samples include a 22.521 ms unattributed Phase 7 request and a 15.642 ms Phase 8 recovery save. Cold-isolate and concurrent mutation headroom remain open. |
+| Regression, dependencies and artifact review | PASS | Both builds, TypeScript, 31 browser/Worker tests, 22 emulator tests, eight compiled API cases, five browser configurations, dependency scan, 91-file secret scan and Wrangler dry run passed. |
+| Physical-device acceptance | NOT VERIFIED | Founder to record iPhone Safari and Android Chrome results for hosted authentication, wallet lifecycle, location and downloads separately from emulation. |
+| Encrypted Firestore emulator restoration | PASS | Restored six collections, rejected tampered data and destination collisions. |
+| Auth and end-to-end recovery | NOT VERIFIED | UID- and provider-preserving recovery exercise, key custody and retention approval outstanding. |
+| Operations and privacy | NOT VERIFIED | Confirm monitoring/incident ownership, key rotation, removal rehearsal, retention, privacy/legal review and launch authority. |
+| Scoped cleanup | PASS | Run-owned records and temporary identities checked through authoritative reads. |
 
-## Development validation proposal
+[Complete development evidence and budget](phase-8-remote-validation.md) · [Performance evidence](phase-8-performance.md#phase-8-development-measurements) · [Recovery plan](backup-and-recovery.md)
 
-Conditional GO for a bounded development validation after explicit founder approval. Use the existing savi-dev Worker and Spark project. Apply only the read-only Auth permission and temporary per-location rate-limit binding. No additional Firestore index or schema migration is required. Keep existing encrypted secrets. Incomplete IAM configuration would return 503 across private APIs. A CSP incompatibility could prevent sign-in. Verify rollback availability for Phase 7 version dd5b3518-19f1-468b-baac-022c99c6956b before rollout. Reverting reintroduces its documented revocation limitation. Restore the old version if access or sign-in fails and recheck privacy and public health.
-
-Obtain separate approval for the IAM grant, binding, development deployment, bounded traffic, isolated records and revocation of a named disposable account. Preserve founder data and do not back up live data during that exercise. Use 200 requests maximum, concurrency four, 1,000 estimated reads and 100 writes including cleanup. Match the run marker and ownership before deleting records, then verify absence and dispose of temporary Auth accounts. [Detailed stage and stop criteria](phase-8-performance.md)
-
-## Validation record · December 2, 2026
-
-| Local check | Result |
-| --- | --- |
-| TypeScript, production and development builds, Wrangler dry run | Passed |
-| Browser and Worker suite | 31 passed |
-| Firebase Auth and Firestore emulator suite | 22 passed in 58.8 seconds on the final run. An earlier interrupted run lost emulator connectivity. |
-| Compiled workerd | Eight API cases and public HTML headers passed |
-| Built browser CSP | Five desktop configurations passed the four entry routes, localized card fixture and five export formats |
-| Isolated backup/restore | Six typed collections matched after restore. Tampering and collision checks passed. |
-| Dependency and artifact review | Zero known npm advisories after the scoped fix. Zero configured private matches across 91 release files. |
-| Unverified on this release | Physical Android and iPhone, hosted provider flows, live IAM and limiter, Cloudflare timing, Auth restore, operator/legal sign-off |
-
-The two-wallet API lifecycle, browser registration/verification, PIN message, QR export and visitor location interactions are covered by complementary tests. A single unattended cross-provider physical-device journey remains unverified.
+[Phase 8.2 founder checklist and recovery plans](phase-8-remote-validation.md#phase-82--founder-acceptance-and-reliability-plans) · [Global quota proposal and approvals](phase-8-global-quota-design.md) · [Performance review](phase-8-performance.md#phase-82-performance-review)

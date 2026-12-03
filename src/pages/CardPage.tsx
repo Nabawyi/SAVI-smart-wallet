@@ -1,4 +1,5 @@
-import { CreditCard, KeyRound, Link2, Mail, MapPin, MessageCircle, Phone, ScanLine, ShieldAlert, ShieldOff } from 'lucide-react';
+import { BrandIcon } from '../components/BrandIcon';
+import { CreditCard, KeyRound, Link2, Mail, MapPin, Phone, ScanLine, ShieldAlert, ShieldOff } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useEffect, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router';
@@ -81,7 +82,7 @@ function RecoveryCard({ lost }: { lost: boolean }) {
       <p className="notice" id="recovery-preview-notice">{t('card.recoveryNotice')}</p>
       <div className="stacked-actions" aria-describedby="recovery-preview-notice">
         <button type="button" className="button button-primary" disabled><Phone size={18} aria-hidden="true" />{t('card.contactOwner')}</button>
-        <button type="button" className="button button-outline" disabled><MessageCircle size={18} aria-hidden="true" />{t('card.whatsappOwner')}</button>
+        <button type="button" className="button button-outline" disabled><BrandIcon platform="whatsapp" />{t('card.whatsappOwner')}</button>
         <button type="button" className="button button-outline" disabled><MapPin size={18} aria-hidden="true" />{t('card.shareLocation')}</button>
       </div>
       <p className="small-copy">{t('card.privacyNotice')}</p>

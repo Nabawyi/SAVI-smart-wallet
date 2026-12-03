@@ -102,10 +102,6 @@ export function WalletActivation({ id }: { id: string }) {
 
   if (state === 'activated') return (
     <PagePanel title={t('activation.successTitle')} description={t('activation.successDescription')} icon={ShieldCheck}>
-      <div className="wallet-identity">
-        <span>{t('wallets.identity')}</span>
-        <bdi dir="ltr">{id}</bdi>
-      </div>
       <div className="stacked-actions">
         <Link to="/dashboard" className="button button-primary">{t('activation.myWallets')}</Link>
         <Link to={`/c/${id}`} className="button button-outline">{t('activation.viewCard')}</Link>
