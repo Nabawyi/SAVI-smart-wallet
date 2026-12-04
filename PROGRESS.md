@@ -333,3 +333,13 @@ My Profile, Recovery, Preview, and the two activated QR layouts now use the appr
 The social editor supports adding, testing, editing, ordering, hiding, and removing links. Facebook and LinkedIn accept profile usernames or full URLs. WhatsApp accepts a phone number or `wa.me` URL. Custom links accept HTTPS URLs. Links are saved destinations. The Worker applies the contact and link visibility preferences before returning public data. Previously published records retain their existing visibility preferences until edited. The public card URLs, mode transactions, ownership, and account flow are preserved. [Profile and mode API](docs/phase-3-api.md#phase-6-customer-profile-contracts)
 
 Location sharing was removed after reviewing the existing flow and its device-test coverage. Browser geolocation is disabled on served pages. Visitors use the enabled phone and WhatsApp actions to arrange a return. The labeled demonstration routes show empty layouts without fictional profile or contact records.
+
+### Development deployment · December 4, 2026
+
+GitHub `main` contains release commit `9cf8b74`. Cloudflare confirmed version `8be9d06d-e5c4-4701-b480-2e5bae9b78ee` serves 100% of savi-dev traffic. Frontend rollback must retain the visibility-aware Worker so hidden contact settings continue to apply. [SAVI DEV](https://savi-dev.savi-smart-platform.workers.dev/)
+
+TypeScript, both Vite builds, 31 browser and Worker tests, ten compiled Worker route checks, and the Wrangler dry run passed. The CSP and local QR export checks passed in Brave, Edge, Chrome, Firefox, and WebKit. The release scan found zero private matches across 161 files. The clean Auth and Firestore emulator run reported all 26 cases passing. The Windows runner stalled during teardown and was stopped after the case results were recorded.
+
+The hosted smoke matched the served build, checked health, signed in with the normal test account, and confirmed signed-out profile denial and normal-account administrator denial. The browser checked the English and Arabic navigation, CSP, and the selected wallet’s Personal and Lost Mode pages using synthetic wallet responses. The hosted smoke made no application writes. Owner publication and mode changes were checked with disposable emulator records.
+
+Before and after captures are in `test-results/ux/approved-before-*.png` and `test-results/ux/approved-after-*.png`. Social links use normalized destinations with no configured social OAuth integrations. Physical-device contact handoff and screen-reader acceptance remain open.
