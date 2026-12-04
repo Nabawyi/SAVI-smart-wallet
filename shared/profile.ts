@@ -152,8 +152,3 @@ export function profileReadiness(personal: PersonalProfile, recovery: RecoveryPr
     recovery: recoveryContactFields.some((field) => recovery[field] && !recovery.hiddenRecoveryContacts?.includes(field)),
   };
 }
-
-export function profileInitials(name: string, locale?: string): string {
-  return name.trim().split(/\s+/u).filter(Boolean).slice(0, 2).map((word) =>
-    (Array.from(word)[0] ?? '').toLocaleUpperCase(locale)).join('') || 'S';
-}

@@ -985,7 +985,7 @@ test('Phase 6 verified owner edits private profiles and navigates paginated wall
   const expectedUrl = await wallet.getByRole('link', { name: en.activation.viewCard }).getAttribute('href');
   expect(expectedUrl).toMatch(new RegExp(`^http://127\\.0\\.0\\.1:[0-9]+/c/${ids[0]}$`));
   await wallet.getByRole('link', { name: en.dashboard.walletDetails }).click();
-  await expect(main.getByText(en.wallets.disabled, { exact: true })).toBeVisible();
+  await expect(main.getByRole('heading', { name: en.wallets.disabled, exact: true })).toBeVisible();
   const qr = main.getByRole('img', { name: en.dashboard.qrAlt });
   await expect(qr).toBeVisible();
   const bitmap = await qr.evaluate(async (element: HTMLImageElement) => {
@@ -1063,11 +1063,19 @@ test('Phase 6 verified owner edits private profiles and navigates paginated wall
     await page.setViewportSize({ width, height: 820 });
     await nav.getByRole('link', { name: ar.dashboard.recovery }).click();
     await expect(main.getByRole('heading', { name: ar.dashboard.recovery })).toBeVisible();
+    await expect(nav).toHaveCSS('position', 'fixed');
+    expect(await nav.evaluate((bar) => Math.round(bar.getBoundingClientRect().bottom))).toBe(820);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
   }
   await page.setViewportSize({ width: 320, height: 740 });
   await nav.getByRole('link', { name: ar.ux.profile }).click();
   await expect(main.getByRole('heading', { name: ar.dashboard.personal })).toBeVisible();
+  await expect(main.locator('.profile-emblem')).toHaveText('');
+  const visibility = main.getByRole('link', { name: ar.ux.visibility, exact: true });
+  await visibility.scrollIntoViewIfNeeded();
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+  const visibilityBox = (await visibility.boundingBox())!;
+  expect(visibilityBox.y + visibilityBox.height).toBeLessThan((await nav.boundingBox())!.y);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
   await page.screenshot({ path: 'test-results/ux/approved-overview-ar.png' });
   await page.getByRole('link', { name: ar.ux.settings, exact: true }).click();

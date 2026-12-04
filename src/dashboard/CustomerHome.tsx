@@ -1,7 +1,7 @@
 import { ContactRound, Eye, EyeOff, Link2, MessageSquare, Phone, Shield, UserRound } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
-import { InitialsAvatar } from '../components/ProfileCard';
+import { ProfileEmblem } from '../components/ProfileCard';
 import { usePageTitle } from '../components/PagePanel';
 import type { ProfileView } from '../../shared/profile';
 import { CustomerIntro, CustomerRow, WalletStatus } from './CustomerSections';
@@ -24,7 +24,7 @@ export function CustomerHome({ recovery = false }: { recovery?: boolean }) {
   return <div className="customer-journey">
     <CustomerIntro title={heading} description={t(recovery ? 'approved.recoveryHelp' : 'approved.profileHelp')}>
       {recovery ? <span className="recovery-emblem"><Shield size={32} strokeWidth={1.6} aria-hidden="true" /></span>
-        : <InitialsAvatar name={data?.personal.fullName ?? ''} />}
+        : <ProfileEmblem />}
     </CustomerIntro>
     {data ? <CustomerCards key={recovery ? 'recovery' : 'profile'} data={data} recovery={recovery} />
       : <DashboardStatus error={error} retry={retry} wallet />}

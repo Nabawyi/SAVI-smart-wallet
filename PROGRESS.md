@@ -343,3 +343,9 @@ TypeScript, both Vite builds, 31 browser and Worker tests, ten compiled Worker r
 The hosted smoke matched the served build, checked health, signed in with the normal test account, and confirmed signed-out profile denial and normal-account administrator denial. The browser checked the English and Arabic navigation, CSP, and the selected wallet’s Personal and Lost Mode pages using synthetic wallet responses. The hosted smoke made no application writes. Owner publication and mode changes were checked with disposable emulator records.
 
 Before and after captures are in `test-results/ux/approved-before-*.png` and `test-results/ux/approved-after-*.png`. Social links use normalized destinations with no configured social OAuth integrations. Physical-device contact handoff and screen-reader acceptance remain open.
+
+### Navigation and SAVI palette refinement · December 4, 2026
+
+The customer navigation stays fixed to the bottom at every viewport size and leaves space for the last controls and mobile safe areas. The customer interface and public cards use the SAVI black, deep burgundy, silver, and off-white palette. A rounded-square profile emblem replaces the initials on My Profile and the Personal Mode card.
+
+TypeScript, the production build, and all 31 browser and Worker tests passed. The focused Auth and Firestore emulator journey verified the fixed footer from 320 to 1440 CSS pixels, Arabic RTL, and access to the last profile row above the bar. The public card palette and emblem were checked in Chromium with a synthetic profile. This refinement is local.

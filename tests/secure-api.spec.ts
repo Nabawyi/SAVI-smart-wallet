@@ -4,7 +4,7 @@ import { rootCertificates } from 'node:tls';
 import { createLocalJWKSet, exportJWK, exportPKCS8, generateKeyPair, SignJWT } from 'jose';
 import { createApi } from '../worker/src/index';
 import { authDestination, nextQuery } from '../src/auth/navigation';
-import { normalizeContactEmail, normalizeProfilePhone, normalizeSocialUrl, profileInitials } from '../shared/profile';
+import { normalizeContactEmail, normalizeProfilePhone, normalizeSocialUrl } from '../shared/profile';
 import { BackendUnavailable, fetchUpstream } from '../worker/src/backendDiagnostics';
 import { requireWalletOwner } from '../worker/src/authorization';
 import { createFirestore } from '../worker/src/firebase/client';
@@ -168,8 +168,6 @@ test('dashboard continuations and profile contact normalizers handle local route
   expect(normalizeProfilePhone('+۲۰ (۱۰) ۰۰۰۰-۰۰۰۰')).toBe('+201000000000');
   expect(normalizeSocialUrl('https://www.facebook.com/%6c.php?u=https://example.test', 'facebook')).toBeNull();
   expect(normalizeSocialUrl('https://www.linkedin.com/in/fixture', 'linkedin')).toBe('https://www.linkedin.com/in/fixture');
-  expect(profileInitials('  اسم تجريبي  ', 'ar')).toBe('ات');
-  expect(profileInitials('alex martin', 'en')).toBe('AM');
 });
 
 test('OAuth tokens cache until shortly before expiry and can refresh after rejection', async () => {

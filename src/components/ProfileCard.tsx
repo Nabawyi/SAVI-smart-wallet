@@ -1,12 +1,11 @@
-import { Globe2, Mail, Phone } from 'lucide-react';
+import { Globe2, Mail, Phone, UserRound } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import { normalizeContactEmail, normalizeProfilePhone, normalizeProfileUrl, normalizeSocialUrl, profileInitials } from '../../shared/profile';
+import { normalizeContactEmail, normalizeProfilePhone, normalizeProfileUrl, normalizeSocialUrl } from '../../shared/profile';
 import type { PersonalProfile } from '../../shared/profile';
 import { BrandIcon } from './BrandIcon';
 
-export function InitialsAvatar({ name }: { name: string }) {
-  const { i18n } = useTranslation();
-  return <span className="customer-avatar" aria-hidden="true">{profileInitials(name, i18n.resolvedLanguage)}</span>;
+export function ProfileEmblem() {
+  return <span className="profile-emblem" aria-hidden="true"><UserRound size={32} strokeWidth={1.5} /></span>;
 }
 
 export function ContactActions({ phone, whatsapp, email, message }: {

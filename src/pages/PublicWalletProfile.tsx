@@ -5,7 +5,7 @@ import { Link } from 'react-router';
 import { normalizeProfilePhone } from '../../shared/profile';
 import type { PublicCard } from '../../shared/wallets';
 import logo from '../assets/savi-logo.png';
-import { ContactActions, InitialsAvatar, SocialActions } from '../components/ProfileCard';
+import { ContactActions, ProfileEmblem, SocialActions } from '../components/ProfileCard';
 
 export function FinderLayout({ children, lost = false }: { children: ReactNode; lost?: boolean }) {
   const { t } = useTranslation();
@@ -53,7 +53,7 @@ export function PublicWalletView({ card, preview = false, demo = false, children
     <article className="finder-card finder-card-personal">
       <div className="finder-cover" aria-hidden="true" />
       <div className="finder-content">
-        {profile?.fullName && <InitialsAvatar name={profile.fullName} />}
+        {profile?.fullName && <ProfileEmblem />}
         {demo && <p className="finder-state">{t('common.demoCard')}</p>}
         <Heading dir="auto">{profile?.fullName || t('publicModes.personalHeading')}</Heading>
         {profile?.professionalTitle && <p className="finder-role" dir="auto">{profile.professionalTitle}</p>}

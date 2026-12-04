@@ -1109,6 +1109,6 @@ The administrator can record an external purchase reference, private purchaser c
 
 ## Approved customer and finder design update
 
-My Profile, Recovery, Preview, and both activated QR modes use the original SAVI mark, established English and Arabic typography, black and white primary actions, light gray backgrounds, and selective warm beige. The authenticated navigation contains Profile, Recovery, and Preview. Account management and recovery editing open focused screens. Preview reads the selected wallet’s current anonymous card response.
+My Profile, Recovery, Preview, and both activated QR modes use the original SAVI mark, established English and Arabic typography, off-white backgrounds, deep burgundy actions, and black and silver navigation. Profile uses a decorative rounded-square person icon in the customer area and the public card. The authenticated navigation keeps Profile, Recovery, and Preview fixed at the bottom on mobile and desktop. Account management and recovery editing open focused screens. Preview reads the selected wallet’s current anonymous card response.
 
 Owners can hide individual contact methods and social links within an explicitly published mode. Social links use normalized destinations and do not require platform authentication. Location sharing is outside this release. The permanent QR paths, owner authentication, and operations workflows continue through the existing platform.
