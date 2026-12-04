@@ -296,4 +296,12 @@ Local acceptance screenshots use disposable Firebase emulator records and live i
 | Compiled workerd, enforced CSP and exports | Ten API route checks passed. Built routes and local exports passed in Brave, Edge, Chrome, Firefox and WebKit. |
 | Credential scan | 119 release artifacts scanned, zero configured private matches. |
 
-Physical camera, assistive technology and real WhatsApp and email handlers await field acceptance. The browser exercised a synthetic camera stream and intercepted drafts locally. Development deployment requires separate founder approval.
+Physical camera, assistive technology and real WhatsApp and email handlers await field acceptance. The browser exercised a synthetic camera stream and intercepted drafts locally.
+
+### Administrator redesign development deployment · December 4, 2026
+
+Following founder approval, Cloudflare version `79811418-ef76-4606-b6c7-994de41d20a6` serves 100% of savi-dev traffic. The last release before the redesign, `71ddf6d0-9bbb-429e-a70a-dc5b73e7a490`, remains the rollback reference.
+
+The first hosted smoke check exposed a missing sign-in continuation for the new Activation route. Commit `b3519bf` added the exact internal route to the existing destination allowlist and a browser regression check. TypeScript, both builds, all 32 browser and Worker checks and the Wrangler dry run passed on the corrected release. The 119-file artifact scan returned zero configured private matches.
+
+The final read-only hosted check matched the served build to the local artifact, confirmed public health and signed-out denial, and signed in with the configured administrator test account starting from the activation link. The activation search returned HTTP 200, and the Arabic RTL layout fit a 1440 px desktop viewport with enforced CSP and zero observed violations. [SAVI development dashboard](https://savi-dev.savi-smart-platform.workers.dev/admin)
