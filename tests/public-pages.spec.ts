@@ -86,6 +86,8 @@ test('the account route sends signed-out visitors to sign-in', async ({ page }) 
 test('the admin route preserves a safe sign-in destination', async ({ page }) => {
   await page.goto('/admin');
   await expect(page).toHaveURL(/login\?next=%2Fadmin$/);
+  await page.goto('/admin/activation');
+  await expect(page).toHaveURL(/login\?next=%2Fadmin%2Factivation$/);
 });
 
 test('recovery and disabled layouts omit personal details', async ({ page }) => {
