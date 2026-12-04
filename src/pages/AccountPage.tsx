@@ -15,8 +15,8 @@ export function RequireAuth({ verified = false, destination }: { verified?: bool
   const { t } = useTranslation();
   const session = useAuth();
   const [params] = useSearchParams();
-  const { pathname } = useLocation();
-  const query = nextQuery(destination === 'current' ? pathname : destination ?? params.get('next'));
+  const { pathname, search } = useLocation();
+  const query = destination === 'current' ? nextQuery(pathname + search) || nextQuery(pathname) : nextQuery(destination ?? params.get('next'));
   if (session.loading) return <PagePanel title={t('auth.working')} />;
   if (!session.user) return <Navigate to={`/login${query}`} replace />;
   if (verified && !session.verified) return <Navigate to={`/verify-email${query}`} replace />;

@@ -98,7 +98,7 @@ The Phase 6 development release returns wallet state on public card requests. It
 
 | Method and route | Input and success data |
 | --- | --- |
-| `PATCH /api/me/wallets/:publicId/mode` | Requires a verified Firebase account and an enabled activated wallet it owns. JSON with required `mode` of `personal` or `lost`, optional current `version`, and optional boolean `publish` defaulting to true. Returns the owner's wallet summary. |
+| `PATCH /api/me/wallets/:publicId/mode` | Requires a verified Firebase account and an enabled activated wallet it owns. JSON with required `mode` of `personal` or `lost`, optional current `version`, and optional boolean `publish` defaulting to true. When publishing Lost Mode, the owner interface includes the `recoveryVersion` it displayed for review. A changed version or missing recovery contact then returns `409` before any wallet update. Returns the owner's wallet summary. |
 | `GET /api/cards/:publicId` | Public state and, for an enabled activated wallet whose owner published its current mode, only that mode's explicitly provided profile fields. Missing or invalid wallets return HTTP 404. |
 
 Owner wallet summaries now include `modeVersion` and `profilePublished`. Clients use `version` to reject an edit against a newer wallet mode. A request without a version applies to the current authorized wallet state in the transaction. For `publish: false`, send the current `mode` to hide profile details while retaining that mode. Unexpected fields or invalid values return 400. An unverified or non-owner request returns 403. A stale version or disabled wallet returns 409. Admin statistics also include the count of wallets in Personal Mode.

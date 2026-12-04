@@ -1,6 +1,6 @@
 import {
   emptyPersonal, emptyRecovery, normalizeContactEmail, normalizeProfilePhone, normalizeProfileText, normalizeProfileUrl,
-  normalizeSocialUrl, platforms, profileLimits, profileReadiness,
+  normalizeSocialUrl, platforms, profileLimits, profileReadiness, addedDuplicateSocialLinks,
 } from '../../shared/profile';
 import type { DashboardView, PersonalProfile, Platform, ProfileSection, ProfileView, RecoveryProfile, SocialLink } from '../../shared/profile';
 import { requireWalletOwner } from './authorization';
@@ -24,7 +24,7 @@ function parseLink(value: unknown, legacy = false): SocialLink | null {
   const platform = legacy ? row.platform ?? 'custom' : row.platform;
   if (!platforms.includes(platform as Platform)) return null;
   const label = normalizeProfileText(row.label, profileLimits.label);
-  const url = normalizeSocialUrl(row.url, platform as Platform);
+  const url = normalizeSocialUrl(row.url, platform as Platform, legacy);
   return label && url ? { platform: platform as Platform, label, url } : null;
 }
 
@@ -115,7 +115,9 @@ export async function saveProfile(db: Firestore, uid: string, section: ProfileSe
     }
     let patch: Partial<UserDocument>;
     if (section === 'personal') {
-      patch = { ...parsePersonal({ ...view.personal, ...input }, false), personalVersion: version + 1 };
+      const personal = parsePersonal({ ...view.personal, ...input }, false);
+      if (addedDuplicateSocialLinks(personal.socialLinks, view.personal.socialLinks).length) return invalid();
+      patch = { ...personal, personalVersion: version + 1 };
     } else {
       const recovery = parseRecovery({ ...view.recovery, ...input }, false);
       patch = { ...recovery, rewardEnabled: Boolean(recovery.rewardMessage), recoveryVersion: version + 1 };

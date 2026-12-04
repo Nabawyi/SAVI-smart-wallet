@@ -1,4 +1,5 @@
 import { walletIdPattern } from '../../shared/wallets';
+import { normalizeProfilePhone } from '../../shared/profile';
 import type { OwnedWallet, OwnedWalletPage } from '../../shared/wallets';
 import type { Firestore } from './firebase/client';
 import type { WalletDocument } from './firebase/models';
@@ -25,11 +26,13 @@ export function ownedWalletSummary(wallet: WalletDocument): OwnedWallet {
 
 export async function setOwnedWalletMode(db: Firestore, identity: Identity, id: string, request: Request) {
   walletIdentifier(id);
-  const input = exactObject(await readJson(request), ['mode', 'version', 'publish'], ['mode']);
+  const input = exactObject(await readJson(request), ['mode', 'version', 'publish', 'recoveryVersion'], ['mode']);
   const mode = walletMode(input.mode);
   const expectedVersion = input.version === undefined ? undefined : boundedInteger(input.version, 0, Number.MAX_SAFE_INTEGER);
   if (input.publish !== undefined && typeof input.publish !== 'boolean') return invalid();
   const publishedMode = input.publish === false ? null : mode;
+  const recoveryVersion = input.recoveryVersion === undefined ? undefined : boundedInteger(input.recoveryVersion, 0, Number.MAX_SAFE_INTEGER);
+  if (recoveryVersion !== undefined && publishedMode !== 'lost') return invalid();
   return db.transact(async (read) => {
     const wallet = await requireWalletOwner(identity, id, { read });
     const current = ownedWalletSummary(wallet);
@@ -37,6 +40,11 @@ export async function setOwnedWalletMode(db: Firestore, identity: Identity, id: 
       throw new ApiError('CONFLICT');
     }
     if (publishedMode === null && mode !== current.mode) return invalid();
+    if (recoveryVersion !== undefined) {
+      const profile = await read('users', identity.uid);
+      if ((profile?.recoveryVersion ?? 0) !== recoveryVersion
+        || (!normalizeProfilePhone(profile?.recoveryPhone) && !normalizeProfilePhone(profile?.recoveryWhatsapp))) throw new ApiError('CONFLICT');
+    }
     if (current.mode === mode && current.profilePublished === (publishedMode !== null)) return { writes: [], result: current };
     if (current.modeVersion === Number.MAX_SAFE_INTEGER) throw new ApiError('CONFLICT');
     const data = { mode, publishedMode, modeVersion: current.modeVersion + 1 };

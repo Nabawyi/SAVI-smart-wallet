@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { createContext, useContext, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router';
 import type { OwnedWallet, OwnedWalletPage, WalletMode } from '../../shared/wallets';
@@ -6,9 +6,11 @@ import { walletIdPattern } from '../../shared/wallets';
 import { myWallet, myWallets } from '../auth/apiClient';
 
 type PickerPage = OwnedWalletPage & { linked?: OwnedWallet };
+export const WalletSelection = createContext<(id: string) => void>(() => {});
 
 export function useWalletPicker(first: PickerPage, autoFirst = false, mode?: WalletMode) {
   const [params] = useSearchParams();
+  const selectForNavigation = useContext(WalletSelection);
   const [wallets, setWallets] = useState(first.wallets);
   const [cursor, setCursor] = useState(first.nextCursor);
   const [page, setPage] = useState<string | null>(null);
@@ -35,6 +37,10 @@ export function useWalletPicker(first: PickerPage, autoFirst = false, mode?: Wal
   const [linked, setLinked] = useState(first.linked);
   const pinned = wallets.some((wallet) => wallet.publicId === linked?.publicId) ? undefined : linked;
   const selected = wallets.find((wallet) => wallet.publicId === choice) ?? (pinned?.publicId === choice ? pinned : undefined);
+  const selectedId = selected?.publicId ?? '';
+  useEffect(() => {
+    selectForNavigation(selectedId);
+  }, [selectedId, selectForNavigation]);
   return { wallets, pinned, selected, choice, setChoice, cursor, failed, loading: !!page,
     more() { setFailed(false); setPage(cursor); },
     update(updated: OwnedWallet) {

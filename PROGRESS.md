@@ -305,3 +305,17 @@ Following founder approval, Cloudflare version `79811418-ef76-4606-b6c7-994de41d
 The first hosted smoke check exposed a missing sign-in continuation for the new Activation route. Commit `b3519bf` added the exact internal route to the existing destination allowlist and a browser regression check. TypeScript, both builds, all 32 browser and Worker checks and the Wrangler dry run passed on the corrected release. The 119-file artifact scan returned zero configured private matches.
 
 The final read-only hosted check matched the served build to the local artifact, confirmed public health and signed-out denial, and signed in with the configured administrator test account starting from the activation link. The activation search returned HTTP 200, and the Arabic RTL layout fit a 1440 px desktop viewport with enforced CSP and zero observed violations. [SAVI development dashboard](https://savi-dev.savi-smart-platform.workers.dev/admin)
+
+## Customer and finder experience · December 4, 2026
+
+The customer workspace links directly to My Profile, Recovery and Preview. The three destinations remain available in a mobile bottom bar and a desktop sidebar. Navigation carries the selected wallet between screens and asks before discarding unsaved edits. The profile editor groups identity, contacts, links and publication. It retains initials avatars and the shared profile with explicit publication per wallet and mode.
+
+Recovery shows the selected wallet’s status and offers Activate Lost Mode or Mark as found. Activation shows the saved recovery contacts for confirmation. The Worker checks the reviewed recovery version and wallet version in the transaction. The wallet keeps its permanent QR address through both mode changes. The owner preview uses the finder card components and links to the current public card for an exact visibility check.
+
+The public QR page has a compact header, no owner navigation, and contact actions organized around the wallet’s active mode. Lost Mode puts the owner’s recovery channels first. Location sharing remains a consent-based WhatsApp draft prepared in the finder’s browser. The visitor reviews the draft before opening WhatsApp. Phone and WhatsApp contact actions remain usable when location is denied or unavailable. The browser handles a geolocation call that throws synchronously as an unavailable location.
+
+The social editor opens the selected platform’s input, supports Telegram and username-to-URL conversion, and lets owners test valid links. Facebook, LinkedIn and custom links take full HTTPS addresses. Shared validation rejects newly added duplicate destinations while allowing records with existing duplicates to be edited. Links represent contact destinations. The release introduces no new OAuth providers, Firestore schema, indexes, or hosting services.
+
+TypeScript, both Vite builds, 32 browser and Worker tests, 26 Firebase emulator tests, and the Wrangler dry run passed. The compiled Worker passed ten route checks. The built routes, CSP and local QR exports passed in Brave, Edge, Chrome, Firefox and WebKit. The private-artifact scan found zero matches across 149 files. Browser checks covered 320, 375, 390, 430, 768, 1024 and 1440 CSS pixels, including English LTR and Arabic RTL. Synthetic-fixture screenshots of the new flow are in `test-results/ux/customer-*.png`.
+
+Physical camera and location handling, real phone and WhatsApp handoff, screen readers and hosted Google and email-link completion still need field acceptance. The production readiness decision remains NO-GO.

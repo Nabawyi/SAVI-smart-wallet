@@ -5,34 +5,53 @@ import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { normalizeProfilePhone } from '../../shared/profile';
 import type { PersonalProfile, RecoveryProfile } from '../../shared/profile';
-import { PagePanel } from '../components/PagePanel';
+import { usePageTitle } from '../components/PagePanel';
 import { ContactActions, PersonalProfileContent, whatsAppUrl } from '../components/ProfileCard';
 
-export function PublicPersonalProfile({ profile }: { profile: Partial<PersonalProfile> }) {
+export function PersonalCardView({ profile = {}, preview = false }: { profile?: Partial<PersonalProfile>; preview?: boolean }) {
   const { t } = useTranslation();
-  return <PagePanel title={t('home.personalTitle')} icon={CreditCard}>
-    <PersonalProfileContent profile={profile} heading={t('publicModes.personalHeading')} emptyText={t('publicModes.personalFallback')} />
+  return <article className="finder-card">
+    <p className="finder-state"><CreditCard size={16} aria-hidden="true" />{t('home.personalTitle')}</p>
+    <PersonalProfileContent standalone={!preview} profile={profile} heading={t('publicModes.personalHeading')} emptyText={t('publicModes.personalFallback')} />
     <Link to="/support" className="text-link">{t('card.found')}</Link>
-  </PagePanel>;
+  </article>;
 }
 
-export function PublicRecoveryProfile({ profile }: { profile?: Partial<RecoveryProfile> }) {
+export function PublicPersonalProfile({ profile }: { profile?: Partial<PersonalProfile> }) {
+  const { t } = useTranslation();
+  usePageTitle(t('publicModes.personalHeading'));
+  return <div className="shell finder-shell"><PersonalCardView profile={profile} /></div>;
+}
+
+export function RecoveryCardView({ profile, preview = false }: { profile?: Partial<RecoveryProfile>; preview?: boolean }) {
   const { t } = useTranslation();
   const phone = normalizeProfilePhone(profile?.recoveryPhone);
   const whatsapp = normalizeProfilePhone(profile?.recoveryWhatsapp);
-  return <PagePanel title={t('publicModes.foundHeading')} description={t('publicModes.recoveryInstructions')} icon={ShieldAlert}>
-    <ContactActions phone={phone ?? undefined} whatsapp={whatsapp ?? undefined} message={t('publicModes.whatsappMessage')} />
+  const Heading = preview ? 'h2' : 'h1';
+  return <article className="finder-card finder-card-lost">
+    <p className="finder-state"><ShieldAlert size={16} aria-hidden="true" />{t('publicModes.lostActive')}</p>
+    <div className="finder-intro"><Heading>{t('publicModes.foundHeading')}</Heading>
+      <p>{t('publicModes.recoveryInstructions')}</p></div>
+    <ContactActions priority phone={phone ?? undefined} whatsapp={whatsapp ?? undefined} message={t('publicModes.whatsappMessage')} />
     {(!phone && !whatsapp) && <div className="notice">
       <p>{t('publicModes.recoveryFallback')}</p><Link className="text-link" to="/support">{t('common.support')}</Link>
     </div>}
-    {whatsapp && <LocationDraft key={whatsapp} whatsapp={whatsapp} />}
-    {phone && !whatsapp && <p className="small-copy">{t('publicModes.locationNeedsWhatsapp')}</p>}
-    {profile?.rewardMessage && <section className="customer-card">
+    {profile?.rewardMessage && <section className="finder-message">
       <h2>{t('publicModes.rewardTitle')}</h2>
       <p className="profile-plain-text" dir="auto">{profile.rewardMessage}</p>
       <p className="small-copy">{t('publicModes.rewardNotice')}</p>
     </section>}
-  </PagePanel>;
+    {whatsapp && (preview ? <button className="button button-outline" type="button" disabled>
+      <MapPin size={18} aria-hidden="true" />{t('card.shareLocation')}</button> : <LocationDraft key={whatsapp} whatsapp={whatsapp} />)}
+    {phone && !whatsapp && <p className="small-copy">{t('publicModes.locationNeedsWhatsapp')}</p>}
+    <p className="small-copy">{t(whatsapp ? 'card.privacyNotice' : 'publicModes.returnSafety')}</p>
+  </article>;
+}
+
+export function PublicRecoveryProfile({ profile }: { profile?: Partial<RecoveryProfile> }) {
+  const { t } = useTranslation();
+  usePageTitle(t('publicModes.foundHeading'));
+  return <div className="shell finder-shell"><RecoveryCardView profile={profile} /></div>;
 }
 
 type LocationError = 'locationDenied' | 'locationUnavailable' | 'locationTimeout' | 'locationUnsupported' | 'locationInsecure';
@@ -70,17 +89,21 @@ function LocationDraft({ whatsapp }: { whatsapp: string }) {
     if (!window.isSecureContext) return setState({ step: 'error', error: 'locationInsecure' });
     if (!navigator.geolocation) return setState({ step: 'error', error: 'locationUnsupported' });
     setState({ step: 'loading' });
-    navigator.geolocation.getCurrentPosition(({ coords: { latitude, longitude } }) => {
-      if (requestId.current !== id) return;
-      if (!Number.isFinite(latitude) || Math.abs(latitude) > 90 || !Number.isFinite(longitude) || Math.abs(longitude) > 180) {
-        setState({ step: 'error', error: 'locationUnavailable' });
-        return;
-      }
-      setState({ step: 'review', map: `https://www.google.com/maps?q=${latitude.toFixed(5)},${longitude.toFixed(5)}` });
-    }, ({ code }) => {
-      if (requestId.current === id) setState({ step: 'error',
-        error: code === 1 ? 'locationDenied' : code === 3 ? 'locationTimeout' : 'locationUnavailable' });
-    }, { enableHighAccuracy: false, maximumAge: 0, timeout: 10_000 });
+    try {
+      navigator.geolocation.getCurrentPosition(({ coords: { latitude, longitude } }) => {
+        if (requestId.current !== id) return;
+        if (!Number.isFinite(latitude) || Math.abs(latitude) > 90 || !Number.isFinite(longitude) || Math.abs(longitude) > 180) {
+          setState({ step: 'error', error: 'locationUnavailable' });
+          return;
+        }
+        setState({ step: 'review', map: `https://www.google.com/maps?q=${latitude.toFixed(5)},${longitude.toFixed(5)}` });
+      }, ({ code }) => {
+        if (requestId.current === id) setState({ step: 'error',
+          error: code === 1 ? 'locationDenied' : code === 3 ? 'locationTimeout' : 'locationUnavailable' });
+      }, { enableHighAccuracy: false, maximumAge: 0, timeout: 10_000 });
+    } catch {
+      if (requestId.current === id) setState({ step: 'error', error: 'locationUnavailable' });
+    }
   }
 
   if (state.step === 'idle') return <button ref={action} type="button" className="button button-outline" onClick={() => setState({ step: 'consent' })}>

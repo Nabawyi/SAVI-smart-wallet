@@ -690,7 +690,7 @@ test('Phase 5 activation preserves the QR destination through registration and r
   await expect(main.getByRole('status')).toHaveText(ar.ux.published);
   await main.getByRole('link', { name: ar.activation.viewCard }).click();
   await expect(main.getByRole('heading', { name: 'ملف تجريبي' })).toBeVisible();
-  await expect(main.getByRole('link', { name: ar.dashboard.platforms.instagram })).toHaveAttribute('href', 'https://instagram.com/fixture');
+  await expect(main.getByRole('link', { name: ar.dashboard.platforms.instagram })).toHaveAttribute('href', 'https://instagram.com/fixture/');
   await page.goto('/dashboard/profile');
   await expect(main.getByRole('button', { name: ar.dashboard.platforms.instagram })).toHaveAttribute('aria-pressed', 'true');
   await main.getByRole('button', { name: ar.dashboard.removeLink }).click();
@@ -912,7 +912,8 @@ test('Phase 6 verified owner edits private profiles and navigates paginated wall
   await page.getByLabel(en.dashboard.fields.website).fill('https://example.test');
   await main.getByRole('button', { name: en.dashboard.platforms.instagram }).click();
   await page.getByLabel(en.dashboard.linkLabel).fill('Fixture link');
-  await page.getByLabel(en.dashboard.linkUrl).fill('https://www.instagram.com/fixture');
+  await page.getByLabel(en.dashboard.linkUrl).fill(' @fixture ');
+  await expect(main.getByRole('link', { name: en.dashboard.testLink })).toHaveAttribute('href', 'https://instagram.com/fixture/');
   await save();
   await expect(main.getByRole('status')).toHaveText(en.dashboard.saved);
   await page.getByLabel(en.dashboard.fields.bio).fill('Discard this fixture draft');
@@ -941,11 +942,11 @@ test('Phase 6 verified owner edits private profiles and navigates paginated wall
   await expect(recoveryPhone).toHaveValue('(202) 555-0101');
   await expect(page.getByLabel(en.dashboard.fields.recoveryWhatsapp, { exact: true })).toHaveValue('(202) 555-0102');
 
-  await main.getByRole('link', { name: en.dashboard.preview }).click();
+  await nav.getByRole('link', { name: en.dashboard.preview }).click();
   await expect(main.getByText(en.dashboard.privateNote)).toBeVisible();
   await expect(main.getByText(htmlText, { exact: true })).toBeVisible();
   await expect(main.locator('img')).toHaveCount(0);
-  await expect(main.getByRole('link', { name: 'Fixture link' })).toHaveAttribute('href', 'https://www.instagram.com/fixture');
+  await expect(main.getByRole('link', { name: 'Fixture link' })).toHaveAttribute('href', 'https://instagram.com/fixture/');
   await expect(main.getByRole('link', { name: en.dashboard.call })).toHaveAttribute('href', 'tel:+12025550100');
   await expect(main.getByText('Local reward fixture')).toHaveCount(0);
   await main.getByRole('radio', { name: en.dashboard.personalPreview }).focus();
@@ -996,19 +997,32 @@ test('Phase 6 verified owner edits private profiles and navigates paginated wall
   expect(modePath).toBeTruthy();
   expect(publicUrl).toBeTruthy();
   await entry.click();
-  await expect(main.getByText(en.publicModes.lostDisclosure)).toBeVisible();
   const beforeChange = (await (await api.call('/api/me' + modePath!.replace('/dashboard', ''), localId)).json()).data;
   expect(beforeChange).toMatchObject({ mode: 'personal', profilePublished: false });
+  const selectedId = new URL(publicUrl!).pathname.split('/').pop();
+  await nav.getByRole('link', { name: en.dashboard.recovery }).click();
+  await main.getByRole('combobox', { name: en.ux.wallet, exact: true }).selectOption(selectedId!);
   await main.getByRole('button', { name: en.publicModes.switchLost }).click();
+  await expect(main.getByText(en.publicModes.lostDisclosure)).toBeVisible();
+  await expect(main.getByText('+12025550102', { exact: true })).toBeVisible();
+  await main.getByRole('button', { name: en.publicModes.confirmLost }).click();
   await expect(main.getByText(en.publicModes.saved, { exact: true })).toBeVisible();
-  await expect(main.getByText(en.home.lostTitle, { exact: true })).toBeVisible();
-  await page.goto(new URL(publicUrl!).pathname);
+  await expect(main.getByText(en.publicModes.lostActive, { exact: true })).toBeVisible();
+  await page.screenshot({ path: 'test-results/ux/customer-recovery-en.png', style: '.firebase-emulator-warning { position: static !important; }' });
+  await nav.getByRole('link', { name: en.dashboard.preview }).click();
+  await expect(main.getByRole('radio', { name: en.dashboard.recoveryPreview })).toBeChecked();
+  await main.getByRole('link', { name: en.activation.viewCard }).click();
   await expect(main.getByRole('heading', { name: en.publicModes.foundHeading })).toBeVisible();
+  await page.screenshot({ path: 'test-results/ux/customer-finder-en.png', style: '.firebase-emulator-warning { position: static !important; }' });
   await expect(main.getByText('اسم تجريبي', { exact: true })).toHaveCount(0);
-  await page.goto(modePath!);
+  await page.goBack();
+  await expect(nav.getByRole('link', { name: en.dashboard.preview })).toHaveAttribute('aria-current', 'page');
+  await nav.getByRole('link', { name: en.dashboard.recovery }).click();
   await main.getByRole('button', { name: en.publicModes.switchPersonal }).click();
   await expect(main.getByText(en.publicModes.personalDisclosure)).toBeVisible();
+  await main.getByRole('button', { name: en.publicModes.confirmPersonal }).click();
   await expect(main.getByText(en.publicModes.saved, { exact: true })).toBeVisible();
+  await page.goto(modePath!);
   await expect(main.getByRole('link', { name: en.activation.viewCard })).toHaveAttribute('href', publicUrl!);
   await page.goto(new URL(publicUrl!).pathname);
   await expect(main.getByRole('heading', { name: 'اسم تجريبي' })).toBeVisible();
@@ -1023,6 +1037,13 @@ test('Phase 6 verified owner edits private profiles and navigates paginated wall
   await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
   await expect(main.getByRole('heading', { name: ar.dashboard.settings })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  for (const width of [375, 390, 430, 768, 1024, 1440]) {
+    await page.setViewportSize({ width, height: 820 });
+    await nav.getByRole('link', { name: ar.dashboard.recovery }).click();
+    await expect(main.getByLabel(ar.dashboard.fields.recoveryPhone, { exact: true })).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+  }
+  await page.setViewportSize({ width: 320, height: 740 });
   await nav.getByRole('link', { name: ar.dashboard.overview }).click();
   await expect(main.getByText(ar.ux.current)).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
@@ -1089,7 +1110,9 @@ test('Phase 7 consent, owner-only modes, and public projections follow live emul
   const masks = requests[1]?.searchParams.getAll('mask.fieldPaths');
   expect(masks?.sort()).toEqual(['bio', 'fullName', 'phone', 'professionalTitle', 'publicEmail', 'socialLinks', 'uid', 'website', 'whatsapp']);
   expect((await mode(sibling, { mode: 'personal' })).status).toBe(200);
-  const changed = await mode(wallet, { mode: 'lost', version: 1 });
+  expect((await mode(wallet, { mode: 'lost', version: 1, recoveryVersion: 1 })).status).toBe(409);
+  expect(await read(wallet)).toEqual(personal);
+  const changed = await mode(wallet, { mode: 'lost', version: 1, recoveryVersion: 0 });
   expect(changed.status).toBe(200);
   expect((await changed.json()).data).toMatchObject({ publicId: wallet, mode: 'lost', modeVersion: 2, profilePublished: true });
   requests.length = 0;
@@ -1099,6 +1122,10 @@ test('Phase 7 consent, owner-only modes, and public projections follow live emul
   expect(requests).toHaveLength(2);
   expect(requests[1]?.searchParams.getAll('mask.fieldPaths').sort()).toEqual(['recoveryPhone', 'recoveryWhatsapp', 'rewardMessage', 'uid']);
   expect(await read(sibling)).toEqual(personal);
+  expect((await api.call('/api/me/profile/personal', owner, 'PATCH', { version: 2, socialLinks: [
+    { platform: 'x', label: 'Fixture', url: '@fixture' },
+    { platform: 'custom', label: 'Duplicate fixture', url: 'https://www.twitter.com/fixture/?ref=demo' },
+  ] })).status).toBe(400);
   expect((await api.call('/api/me/profile/personal', owner, 'PATCH', { version: 2, fullName: 'Updated fixture', website: '' })).status).toBe(200);
   expect(await read(sibling)).toMatchObject({ mode: 'personal', profile: { fullName: 'Updated fixture' } });
   expect(JSON.stringify(await read(sibling))).not.toContain('website');

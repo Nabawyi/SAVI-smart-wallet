@@ -79,6 +79,8 @@ export function SiteLayout() {
   const { t } = useTranslation();
   const { pathname, hash } = useLocation();
   const adminRoute = /^\/admin(?:\/|$)/.test(pathname);
+  const finderRoute = pathname.startsWith('/c/');
+  const customerRoute = /^\/dashboard(?:\/|$)/.test(pathname);
   const previousPath = useRef(pathname);
   const content = useRef<HTMLElement>(null);
 
@@ -90,13 +92,17 @@ export function SiteLayout() {
   }, [pathname, hash]);
 
   return (
-    <div className="site">
+    <div className={`site${finderRoute ? ' finder-site' : customerRoute ? ' customer-site' : ''}`}>
       <a href="#main-content" className="skip-link">{t('common.skip')}</a>
-      {!adminRoute && <SiteHeader />}
+      {(finderRoute || customerRoute) ? <header className="workspace-header"><div className="shell header-row">
+        <BrandLink /><LanguageSwitcher />
+      </div></header> : !adminRoute && <SiteHeader />}
       <main id="main-content" ref={content} tabIndex={-1}>
         <Outlet />
       </main>
-      {!adminRoute && <SiteFooter />}
+      {finderRoute ? <footer className="shell finder-footer">
+        <Link to="/support">{t('common.support')}</Link><Link to="/privacy">{t('common.privacy')}</Link>
+      </footer> : !adminRoute && !customerRoute && <SiteFooter />}
       <ScrollRestoration />
     </div>
   );

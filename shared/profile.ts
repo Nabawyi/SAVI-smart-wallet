@@ -1,7 +1,7 @@
 import parsePhoneNumber, { type CountryCode } from 'libphonenumber-js/max';
 import type { OwnedWallet } from './wallets';
 
-export const platforms = ['facebook', 'instagram', 'linkedin', 'tiktok', 'snapchat', 'x', 'youtube', 'custom'] as const;
+export const platforms = ['facebook', 'instagram', 'linkedin', 'tiktok', 'snapchat', 'x', 'telegram', 'youtube', 'custom'] as const;
 export type Platform = (typeof platforms)[number];
 export type SocialLink = { platform: Platform; label: string; url: string };
 export type PersonalProfile = {
@@ -44,6 +44,7 @@ const hostedPlatforms: Record<Exclude<Platform, 'custom'>, readonly string[]> = 
   tiktok: ['tiktok.com'],
   snapchat: ['snapchat.com'],
   x: ['x.com', 'twitter.com'],
+  telegram: ['t.me', 'telegram.me'],
   youtube: ['youtube.com'],
 };
 
@@ -89,13 +90,17 @@ export function normalizeProfileUrl(value: unknown): string | null {
   return url.href;
 }
 
-export function normalizeSocialUrl(value: unknown, platform: Platform): string | null {
-  if (platform !== 'custom' && typeof value === 'string' && /^@?[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,63}$/.test(value)
-    && !value.includes('..')) {
-    const prefix = { linkedin: 'in/', tiktok: '@', youtube: '@', snapchat: 'add/', facebook: '', instagram: '', x: '' }[platform];
-    value = 'https://' + hostedPlatforms[platform][0] + '/' + prefix + value.replace(/^@/, '');
-  }
-  const href = normalizeProfileUrl(value);
+export function normalizeSocialUrl(value: unknown, platform: Platform, legacy = false): string | null {
+  const text = normalizeProfileText(value, profileLimits.url);
+  if (!text) return text;
+  const prefixes = { instagram: '', tiktok: '@', snapchat: 'add/', x: '', telegram: '', youtube: '@' };
+  const prefix = platform === 'facebook' || platform === 'linkedin' ? (legacy ? (platform === 'linkedin' ? 'in/' : '') : undefined)
+    : platform === 'custom' ? undefined : prefixes[platform];
+  const username = text.replace(/^@/, '');
+  const usernameRule = platform === 'telegram' ? /^[a-zA-Z][a-zA-Z0-9_]{4,31}$/ : /^[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,63}$/;
+  const dest = platform !== 'custom' && prefix !== undefined && usernameRule.test(username) && !username.includes('..')
+    ? `https://${hostedPlatforms[platform][0]}/${prefix}${username}${platform === 'instagram' && !legacy ? '/' : ''}` : text;
+  const href = normalizeProfileUrl(dest);
   if (!href || platform === 'custom') return href;
   const url = new URL(href);
   const host = url.hostname.replace(/^www\./, '');
@@ -103,6 +108,27 @@ export function normalizeSocialUrl(value: unknown, platform: Platform): string |
   if (url.port || !hostedPlatforms[platform].includes(host) || path === '/'
     || /^\/(?:l\.php|flx\/warn|redirect(?:\/|$)|url(?:\/|$))/i.test(path)) return null;
   return href;
+}
+
+export function socialDestinationKey(href: string): string {
+  const url = new URL(href);
+  const hostname = url.hostname.replace(/^www\./, '');
+  const path = url.pathname.replace(/\/$/, '');
+  if (Object.values(hostedPlatforms).some((hosts) => hosts.includes(hostname))) {
+    const aliases: Record<string, string> = { 'twitter.com': 'x.com', 'telegram.me': 't.me', 'm.facebook.com': 'facebook.com' };
+    const identity = url.searchParams.get('id');
+    return `${aliases[hostname] ?? hostname}${path.toLowerCase()}${path === '/profile.php' && identity ? '?id=' + identity : ''}`;
+  }
+  return url.href;
+}
+
+export function addedDuplicateSocialLinks(next: SocialLink[], existing: SocialLink[]): number[] {
+  const keys = next.map(({ url }) => socialDestinationKey(url));
+  const previous = existing.map(({ url }) => socialDestinationKey(url));
+  return keys.flatMap((key, index) => {
+    const count = keys.slice(0, index + 1).filter((item) => item === key).length;
+    return count > Math.max(1, previous.filter((item) => item === key).length) ? [index] : [];
+  });
 }
 
 export function profileReadiness(personal: PersonalProfile, recovery: RecoveryProfile): ProfileView['readiness'] {

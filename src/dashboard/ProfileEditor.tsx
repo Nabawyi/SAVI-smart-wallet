@@ -1,5 +1,5 @@
 import parsePhoneNumber, { getCountries, getCountryCallingCode, type CountryCode } from 'libphonenumber-js/max';
-import { Mail, Phone, Globe2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, ExternalLink, Globe2, LockKeyhole, Mail, Phone, Trash2 } from 'lucide-react';
 import { BrandIcon } from '../components/BrandIcon';
 import { firstWalletPage, useWalletPicker, WalletPicker } from './WalletPicker';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -8,15 +8,16 @@ import { useTranslation } from 'react-i18next';
 import { Link, useBlocker, useSearchParams } from 'react-router';
 import {
   normalizeContactEmail, normalizeProfilePhone, normalizeProfileText, normalizeProfileUrl, normalizeSocialUrl,
-  platforms, profileLimits,
+  platforms, profileLimits, addedDuplicateSocialLinks, profileInitials,
 } from '../../shared/profile';
 import type { PersonalProfile, ProfileSection, ProfileView, RecoveryProfile, SocialLink } from '../../shared/profile';
 import { ApiClientError, myProfile, updateProfile } from '../auth/apiClient';
 import { usePageTitle } from '../components/PagePanel';
 import { DashboardStatus, useDashboardResource } from './resource';
+import { WalletModeControl } from './WalletModeControl';
 
 type TextField = Exclude<keyof PersonalProfile | keyof RecoveryProfile, 'socialLinks'>;
-type ValidationError = 'phone' | 'email' | 'url' | 'text' | 'name' | 'linkLabel' | 'social' | 'recoveryContact';
+type ValidationError = 'phone' | 'email' | 'url' | 'text' | 'name' | 'linkLabel' | 'social' | 'duplicateSocial' | 'recoveryContact';
 type Draft = PersonalProfile & RecoveryProfile;
 const textFields = {
   personal: ['fullName', 'professionalTitle', 'bio', 'phone', 'whatsapp', 'publicEmail', 'website'],
@@ -26,6 +27,9 @@ const phones = new Set<TextField>(['phone', 'whatsapp', 'recoveryPhone', 'recove
 const multiline = new Set<TextField>(['bio', 'rewardMessage']);
 const autocomplete: Partial<Record<TextField, string>> = { fullName: 'name', professionalTitle: 'organization-title',
   phone: 'tel', publicEmail: 'email', website: 'url' };
+const socialPlaceholders: Partial<Record<SocialLink['platform'], string>> = {
+  custom: 'https://example.com', facebook: 'https://www.facebook.com/example', linkedin: 'https://www.linkedin.com/in/example',
+};
 
 const countryCodes = getCountries();
 type Countries = Partial<Record<TextField, CountryCode>>;
@@ -117,33 +121,43 @@ function LinksEditor({ links, errors, change }: {
       const active = links.some((link) => link.platform === platform);
       return <button key={platform} type="button" className="button button-outline" aria-pressed={active}
         disabled={platform !== 'custom' && active || links.length >= profileLimits.socialLinks}
-        onClick={() => change([...links, { platform, label: platform === 'custom' ? '' : t(`dashboard.platforms.${platform}`), url: '' }])}>
+        onClick={() => {
+          change([...links, { platform, label: platform === 'custom' ? '' : t(`dashboard.platforms.${platform}`), url: '' }]);
+          requestAnimationFrame(() => document.getElementById(`social-url-${links.length}`)?.focus());
+        }}>
         <BrandIcon platform={platform} /> {t(`dashboard.platforms.${platform}`)}
       </button>;
     })}</div>
-    {links.map((link, index) => <fieldset className="customer-card profile-link" key={index}>
-      <legend><BrandIcon platform={link.platform} /> {t(`dashboard.platforms.${link.platform}`)}</legend>
-      <label className="field">{t('dashboard.linkLabel')}
-        <input value={link.label} dir="auto" maxLength={profileLimits.label} onChange={(event) => set(index, { label: event.target.value })}
-          aria-invalid={Boolean(errors[`label-${index}`])} aria-describedby={errors[`label-${index}`] ? `link-label-error-${index}` : undefined} />
-        {errors[`label-${index}`] && <small id={`link-label-error-${index}`} className="field-error">{t('dashboard.validation.linkLabel')}</small>}
-      </label>
-      <label className="field">{t('dashboard.linkUrl')}
-        <input type="text" inputMode="url" placeholder={link.platform === 'custom' ? 'https://example.com' :
-          normalizeSocialUrl('example', link.platform) || '@example'} dir="ltr" value={link.url} maxLength={profileLimits.url} onChange={(event) => set(index, { url: event.target.value })}
-          aria-invalid={Boolean(errors[`url-${index}`])} aria-describedby={errors[`url-${index}`] ? `link-url-error-${index}` : undefined} />
-        {errors[`url-${index}`] && <small id={`link-url-error-${index}`} className="field-error">{t('dashboard.validation.social')}</small>}
-      </label>
-      <div className="customer-actions">
-        <button type="button" className="button button-outline" disabled={index === 0} onClick={() => move(index, -1)}>{t('dashboard.moveUp')}</button>
-        <button type="button" className="button button-outline" disabled={index === links.length - 1} onClick={() => move(index, 1)}>{t('dashboard.moveDown')}</button>
-        <button type="button" className="button button-outline" onClick={() => change(links.filter((_, position) => position !== index))}>{t('dashboard.removeLink')}</button>
-      </div>
-    </fieldset>)}
+    {links.map((link, index) => {
+      const href = normalizeSocialUrl(link.url, link.platform);
+      const placeholder = socialPlaceholders[link.platform] ?? '@example';
+      const urlError = errors[`url-${index}`];
+      return <fieldset className="profile-link" key={index}>
+        <legend><BrandIcon platform={link.platform} /> {t(`dashboard.platforms.${link.platform}`)}</legend>
+        <label className="field">{t('dashboard.linkUrl')}
+          <input id={`social-url-${index}`} type="text" inputMode="url" placeholder={placeholder} dir="ltr" value={link.url} maxLength={profileLimits.url}
+            onChange={(event) => set(index, { url: event.target.value })}
+            aria-invalid={Boolean(urlError)} aria-describedby={urlError ? `link-url-error-${index}` : undefined} />
+          {urlError && <small id={`link-url-error-${index}`} className="field-error">{t(`dashboard.validation.${urlError}`)}</small>}
+        </label>
+        <label className="field">{t('dashboard.linkLabel')}
+          <input value={link.label} dir="auto" maxLength={profileLimits.label} onChange={(event) => set(index, { label: event.target.value })}
+            aria-invalid={Boolean(errors[`label-${index}`])} aria-describedby={errors[`label-${index}`] ? `link-label-error-${index}` : undefined} />
+          {errors[`label-${index}`] && <small id={`link-label-error-${index}`} className="field-error">{t('dashboard.validation.linkLabel')}</small>}
+        </label>
+        <div className="customer-actions">
+          {href && <a className="text-link" href={href} target="_blank" rel="noopener noreferrer"><ExternalLink size={16} aria-hidden="true" />{t('dashboard.testLink')}</a>}
+          <button type="button" className="button button-outline icon-control" aria-label={t('dashboard.moveUp')} disabled={index === 0} onClick={() => move(index, -1)}><ArrowUp size={18} aria-hidden="true" /></button>
+          <button type="button" className="button button-outline icon-control" aria-label={t('dashboard.moveDown')} disabled={index === links.length - 1} onClick={() => move(index, 1)}><ArrowDown size={18} aria-hidden="true" /></button>
+          <button type="button" className="button button-outline icon-control" aria-label={t('dashboard.removeLink')}
+            onClick={() => change(links.filter((_, position) => position !== index))}><Trash2 size={18} aria-hidden="true" /></button>
+        </div>
+      </fieldset>;
+    })}
   </div>;
 }
 
-function validateDraft(draft: Draft, section: ProfileSection, countries: Countries) {
+function validateDraft(draft: Draft, section: ProfileSection, countries: Countries, baseline: Draft) {
   const errors: Record<string, ValidationError> = {};
   const clean = { ...draft };
   for (const field of textFields[section]) {
@@ -161,14 +175,18 @@ function validateDraft(draft: Draft, section: ProfileSection, countries: Countri
     else clean[field] = text;
   }
   if (section === 'personal') {
-    clean.socialLinks = draft.socialLinks.flatMap((link, index) => {
+    const entries = draft.socialLinks.flatMap((link, index) => {
       const label = normalizeProfileText(link.label, profileLimits.label);
       const url = normalizeSocialUrl(link.url, link.platform);
       if (label === '' && url === '') return [];
       if (!label) errors[`label-${index}`] = 'linkLabel';
       if (!url) errors[`url-${index}`] = 'social';
-      return label && url ? [{ ...link, label, url }] : [];
+      return label && url ? [{ link: { ...link, label, url }, index }] : [];
     });
+    clean.socialLinks = entries.map(({ link }) => link);
+    for (const index of addedDuplicateSocialLinks(clean.socialLinks, baseline.socialLinks)) {
+      errors[`url-${entries[index]!.index}`] = 'duplicateSocial';
+    }
   }
   return { clean, errors };
 }
@@ -202,7 +220,7 @@ function ProfileEditorPage({ section }: { section: ProfileSection }) {
 }
 
 function ProfileEditor({ data, section, reload }: { data: ProfileView & { page: Awaited<ReturnType<typeof firstWalletPage>> }; section: ProfileSection; reload: () => void }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const mode = section === 'personal' ? 'personal' : 'lost';
   const picker = useWalletPicker(data.page, false, mode);
   const wallet = picker.selected;
@@ -217,13 +235,19 @@ function ProfileEditor({ data, section, reload }: { data: ProfileView & { page: 
   const [feedback, setFeedback] = useState<'saved' | 'conflict' | 'limited' | 'invalid' | 'ineligible' | 'saveError'>();
   const [saving, setSaving] = useState(false);
   const pending = useRef<AbortController>(null);
+  const leaveDialog = useRef<HTMLDialogElement>(null);
   const stay = useRef<HTMLButtonElement>(null);
   const dirty = JSON.stringify(draft) !== JSON.stringify(baseline)
     || textFields[section].some((field) => phones.has(field) && draft[field] && countries[field] !== baseCountries[field]);
-  const blocker = useBlocker(({ currentLocation, nextLocation }) => (dirty || saving) && currentLocation.pathname !== nextLocation.pathname);
+  const blocker = useBlocker(({ currentLocation, nextLocation }) => (dirty || saving)
+    && (currentLocation.pathname !== nextLocation.pathname || currentLocation.search !== nextLocation.search));
   useEffect(() => () => pending.current?.abort(), []);
   useEffect(() => {
-    if (blocker.state === 'blocked') stay.current?.focus();
+    const dialog = leaveDialog.current;
+    if (!dialog) return;
+    dialog.showModal();
+    stay.current?.focus();
+    return () => dialog.close();
   }, [blocker.state]);
   useEffect(() => {
     if (!dirty && !saving) return;
@@ -246,9 +270,11 @@ function ProfileEditor({ data, section, reload }: { data: ProfileView & { page: 
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (pending.current || (!dirty && !(publish && !wallet.profilePublished))) return;
-    const { clean, errors } = validateDraft(draft, section, countries);
-    if (publish && section === 'recovery' && !clean.recoveryPhone && !clean.recoveryWhatsapp) errors.recoveryPhone = 'recoveryContact';
+    const submitter = (event.nativeEvent as SubmitEvent).submitter;
+    const publishNow = publish && submitter?.getAttribute('value') !== 'private';
+    if (pending.current || (!dirty && !(publishNow && !wallet.profilePublished))) return;
+    const { clean, errors } = validateDraft(draft, section, countries, baseline);
+    if (publishNow && section === 'recovery' && !clean.recoveryPhone && !clean.recoveryWhatsapp) errors.recoveryPhone = 'recoveryContact';
     setErrors(errors);
     if (Object.keys(errors).length) {
       setFeedback('invalid');
@@ -264,9 +290,9 @@ function ProfileEditor({ data, section, reload }: { data: ProfileView & { page: 
     setFeedback(undefined);
     try {
       const updated = await updateProfile(section, { ...body, version: saved.versions[section],
-        ...(publish && { publication: { walletId: wallet.publicId, modeVersion: wallet.modeVersion } }) }, controller.signal);
+        ...(publishNow && { publication: { walletId: wallet.publicId, modeVersion: wallet.modeVersion } }) }, controller.signal);
       if (controller.signal.aborted) return;
-      if (publish && (updated.publishedWallet?.publicId !== wallet.publicId || !updated.publishedWallet.profilePublished)) {
+      if (publishNow && (updated.publishedWallet?.publicId !== wallet.publicId || !updated.publishedWallet.profilePublished)) {
         setFeedback('saveError'); return;
       }
       if (updated.publishedWallet) {
@@ -288,14 +314,34 @@ function ProfileEditor({ data, section, reload }: { data: ProfileView & { page: 
     }
   }
 
-  return <>
-    <form className="customer-card" onSubmit={(event) => void save(event)} noValidate aria-busy={saving}>
+  const field = (name: TextField) => <Field key={name} field={name} value={draft[name]}
+    country={countries[name]} setCountry={(country) => { setCountries((old) => ({ ...old, [name]: country })); edit({}); }}
+    error={errors[name]} change={(value) => edit({ [name]: value })} />;
+  const query = wallet ? `?wallet=${wallet.publicId}` : '';
+  return <div className="profile-workspace">
+    <aside className="customer-card profile-wallet" aria-labelledby="editor-wallet-title">
+      <h2 id="editor-wallet-title">{t('ux.current')}</h2>
+      <WalletPicker picker={{ ...picker, setChoice: (id) => { picker.setChoice(id); setPreview(''); setFeedback(undefined); } }} />
+      {wallet && (section === 'recovery'
+        ? <WalletModeControl key={wallet.publicId} wallet={wallet} profile={saved} onChange={picker.update} unsaved={dirty || saving} />
+        : <div className="wallet-status" data-lost={wallet.isEnabled && wallet.mode === 'lost'}>
+          <strong>{t(!wallet.isEnabled ? 'wallets.disabled' : wallet.mode === 'lost' ? 'publicModes.lostActive' : 'publicModes.protected')}</strong>
+          <p>{t(wallet.isEnabled && wallet.profilePublished && wallet.mode === 'personal' ? 'publicModes.detailsPublic' : 'publicModes.detailsHidden')}</p>
+        </div>)}
+      <Link className="text-link" to={'/dashboard/preview' + query}>{t('ux.previewCard')}</Link>
+    </aside>
+    <form id="profile-settings" className="customer-card profile-form" onSubmit={(event) => void save(event)} noValidate aria-busy={saving}>
       <fieldset className="form-fields" disabled={saving}>
-        <div className="customer-actions">
-          <Link className="text-link" to={'/dashboard/' + (section === 'personal' ? 'recovery' : 'profile') + (wallet ? '?wallet=' + wallet.publicId : '')}>
-            {t(section === 'personal' ? 'dashboard.recovery' : 'dashboard.editPersonal')}</Link>
-          <Link className="text-link" to="/dashboard/preview">{t('dashboard.preview')}</Link>
-        </div>
+        <legend className="sr-only">{t(`dashboard.${section}`)}</legend>
+        {section === 'personal' && <section className="editor-section">
+          <div className="customer-welcome">
+            <span className="avatar customer-avatar" aria-hidden="true">{profileInitials(draft.fullName, i18n.resolvedLanguage)}</span>
+            <div><h2>{t('ux.identity')}</h2><p className="small-copy">{t('ux.identityHelp')}</p></div>
+          </div>
+          <div className="editor-fields">{textFields.personal.slice(0, 3).map(field)}</div>
+        </section>}
+        <section className="editor-section">
+        <h2>{t(section === 'personal' ? 'ux.contacts' : 'ux.recoveryContacts')}</h2>
         <p className="small-copy">{t(section === 'personal' ? 'dashboard.contactHint' : 'ux.recoveryHint')}</p>
         {section === 'recovery' && (saved.personal.phone || saved.personal.whatsapp) && <div className="customer-actions">
           {saved.personal.phone && <button className="button button-outline" type="button"
@@ -303,9 +349,7 @@ function ProfileEditor({ data, section, reload }: { data: ProfileView & { page: 
           {saved.personal.whatsapp && <button className="button button-outline" type="button"
             onClick={() => copyContact('whatsapp', 'recoveryWhatsapp')}>{t('dashboard.copyWhatsapp')}</button>}
         </div>}
-        {textFields[section].map((field) => <Field key={field} field={field} value={draft[field]}
-          country={countries[field]} setCountry={(country) => { setCountries((old) => ({ ...old, [field]: country })); edit({}); }}
-          error={errors[field]} change={(value) => edit({ [field]: value })} />)}
+        <div className="editor-fields">{(section === 'personal' ? textFields.personal.slice(3) : textFields.recovery.slice(0, 2)).map(field)}</div>
         <button className="text-link" type="button" disabled={!(section === 'personal' ? draft.phone : draft.recoveryPhone)}
           onClick={() => {
             const source = section === 'personal' ? 'phone' : 'recoveryPhone';
@@ -313,16 +357,18 @@ function ProfileEditor({ data, section, reload }: { data: ProfileView & { page: 
             setCountries((old) => ({ ...old, [dest]: old[source] }));
             edit({ [dest]: draft[source] });
           }}>{t('ux.samePhone')}</button>
+        </section>
+        {section === 'recovery' && <section className="editor-section">
+          <h2>{t('ux.finderMessage')}</h2>{field('rewardMessage')}
+        </section>}
         {section === 'personal' && <LinksEditor links={draft.socialLinks} errors={errors} change={(socialLinks) => edit({ socialLinks })} />}
-        <WalletPicker picker={{ ...picker, setChoice: (id) => { picker.setChoice(id); setPreview(''); setFeedback(undefined); } }} />
-        <p className="small-copy">{t('ux.shared')}
-          {picker.wallets.map((item, index) => item.isEnabled && item.mode === mode && item.profilePublished && item.publicId !== wallet?.publicId
-            ? <span key={item.publicId}> · {t('ux.walletNumber', { number: index + 1 })}</span> : null)}
-        </p>
         <div className="publication-action">
+          <h2><LockKeyhole size={17} aria-hidden="true" /> {t('ux.visibility')}</h2>
+          <p className="small-copy">{t('ux.shared')}</p>
           <p>{t(publish ? 'ux.disclosure' : wallet ? 'ux.saveOnly' : 'ux.chooseToPublish')}</p>
           <button className="button button-primary" type="submit" disabled={!dirty && !(publish && !wallet.profilePublished)}>
             {t(saving ? 'dashboard.saving' : publish ? 'ux.publish' : 'dashboard.save')}</button>
+          {publish && !wallet.profilePublished && dirty && <button className="button button-outline" type="submit" value="private">{t('dashboard.save')}</button>}
           {dirty && <span>{t('dashboard.unsaved')}</span>}
         </div>
       </fieldset>
@@ -330,12 +376,15 @@ function ProfileEditor({ data, section, reload }: { data: ProfileView & { page: 
       {preview && feedback === 'saved' && <Link to={'/c/' + preview} className="button button-outline">{t('activation.viewCard')}</Link>}
       {(feedback === 'conflict' || feedback === 'saveError') && <button className="button button-outline" type="button" onClick={reload}>{t('dashboard.reload')}</button>}
     </form>
-    {blocker.state === 'blocked' && <div className="notice" role="alert">
-      <p>{t('dashboard.leavePrompt')}</p>
+    {blocker.state === 'blocked' && <dialog ref={leaveDialog} className="editor-leave" aria-labelledby="leave-prompt" onCancel={(event) => {
+      event.preventDefault();
+      blocker.reset();
+    }}>
+      <p id="leave-prompt">{t('dashboard.leavePrompt')}</p>
       <div className="customer-actions">
         <button ref={stay} type="button" className="button button-primary" onClick={() => blocker.reset()}>{t('dashboard.stay')}</button>
         <button type="button" className="button button-outline" onClick={() => blocker.proceed()}>{t('dashboard.leave')}</button>
       </div>
-    </div>}
-  </>;
+    </dialog>}
+  </div>;
 }

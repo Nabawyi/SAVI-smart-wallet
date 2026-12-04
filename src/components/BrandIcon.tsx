@@ -1,9 +1,9 @@
 import { Globe2, Video } from 'lucide-react';
-import { faFacebook, faInstagram, faLinkedin, faSnapchat, faWhatsapp, faXTwitter, faYoutube } from '@fortawesome/free-brands-svg-icons';
+import { faFacebook, faInstagram, faLinkedin, faSnapchat, faTelegram, faWhatsapp, faXTwitter, faYoutube } from '@fortawesome/free-brands-svg-icons';
 import type { Platform } from '../../shared/profile';
 
 const marks = { facebook: faFacebook, instagram: faInstagram, linkedin: faLinkedin, snapchat: faSnapchat,
-  whatsapp: faWhatsapp, x: faXTwitter, youtube: faYoutube };
+  telegram: faTelegram, whatsapp: faWhatsapp, x: faXTwitter, youtube: faYoutube };
 
 export function BrandIcon({ platform }: { platform: Platform | 'whatsapp' }) {
   if (platform === 'custom') return <Globe2 size={20} aria-hidden="true" />;

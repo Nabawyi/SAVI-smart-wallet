@@ -151,7 +151,7 @@ function LiveCard({ id, activation = false }: { id: string; activation?: boolean
   if (card.state === 'activated') {
     if (card.mode === 'lost') return <PublicRecoveryProfile profile={card.profile} />;
     if (card.mode === 'personal') return <PublicPersonalProfile profile={card.profile} />;
-    return <PagePanel title={t('card.activatedTitle')} description={t('publicModes.personalFallback')} icon={CreditCard} />;
+    return <PublicPersonalProfile />;
   }
   return <WelcomeCard id={id} />;
 }

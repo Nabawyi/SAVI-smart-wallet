@@ -164,6 +164,8 @@ test('Phase 7 renders anonymous public modes, safe contact links, and updated st
   await page.setViewportSize({ width: 320, height: 720 });
   const main = page.getByRole('main');
   await page.goto('/c/' + id);
+  await expect(page.getByRole('link', { name: en.common.signIn })).toHaveCount(0);
+  await expect(main.getByRole('heading', { level: 1, name: 'Fictional visitor fixture' })).toBeVisible();
   await expect(main.getByText(personal, { exact: true })).toBeVisible();
   expect(await main.locator('img').count()).toBe(0);
   await expect(main.getByRole('link', { name: en.dashboard.call })).toHaveAttribute('href', 'tel:+12025550100');
@@ -191,6 +193,10 @@ test('Phase 7 renders anonymous public modes, safe contact links, and updated st
   await expect(main.getByRole('heading', { name: ar.publicModes.foundHeading })).toBeVisible();
   expect(new URL((await main.getByRole('link', { name: ar.dashboard.message, exact: true }).getAttribute('href'))!).searchParams.get('text')).toBe(ar.publicModes.whatsappMessage);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  for (const width of [375, 390, 430, 768, 1024, 1440]) {
+    await page.setViewportSize({ width, height: 820 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+  }
 
   data = { state: 'activated', mode: 'lost' };
   await page.reload();

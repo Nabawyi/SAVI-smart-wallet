@@ -1,9 +1,9 @@
-import { firstWalletPage, useWalletPicker, WalletPicker } from './WalletPicker';
+import { firstWalletPage, useWalletPicker, WalletPicker, WalletSelection } from './WalletPicker';
 import { signOut } from '@firebase/auth';
-import { ContactRound, LayoutDashboard, Settings, WalletCards as WalletIcon } from 'lucide-react';
+import { ContactRound, Eye, LayoutDashboard, Settings, ShieldCheck, WalletCards as WalletIcon } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link, NavLink, Outlet, useParams } from 'react-router';
+import { Link, NavLink, Outlet, useLocation, useParams, useSearchParams } from 'react-router';
 import { walletIdPattern } from '../../shared/wallets';
 import type { OwnedWallet } from '../../shared/wallets';
 import { myWallet } from '../auth/apiClient';
@@ -19,10 +19,12 @@ import { DashboardStatus, useDashboardResource } from './resource';
 import { WalletModeControl } from './WalletModeControl';
 
 const navigation = [
-  { path: '/dashboard', label: 'dashboard.overview', icon: LayoutDashboard },
-  { path: '/dashboard/wallets', label: 'wallets.title', icon: WalletIcon },
-  { path: '/dashboard/profile', label: 'ux.profile', icon: ContactRound },
-  { path: '/dashboard/settings', label: 'ux.settings', icon: Settings },
+  { path: '/dashboard/profile', label: 'ux.profile', icon: ContactRound, wallet: true },
+  { path: '/dashboard/recovery', label: 'dashboard.recovery', icon: ShieldCheck, wallet: true },
+  { path: '/dashboard/preview', label: 'dashboard.preview', icon: Eye, wallet: true },
+  { path: '/dashboard', label: 'dashboard.overview', icon: LayoutDashboard, wallet: true },
+  { path: '/dashboard/wallets', label: 'wallets.title', icon: WalletIcon, wallet: false },
+  { path: '/dashboard/settings', label: 'ux.settings', icon: Settings, wallet: false },
 ] as const;
 
 export function DashboardLayout() {
@@ -32,15 +34,25 @@ export function DashboardLayout() {
 
 function DashboardShell() {
   const { t } = useTranslation();
+  const [params] = useSearchParams();
+  const { key, pathname, search } = useLocation();
+  const [selection, setSelection] = useState<{ key: string; id: string }>();
+  const setSelected = useCallback((id: string) => setSelection({ key, id }), [key]);
+  const walletPath = /^\/dashboard\/wallets\/([^/]+)$/.exec(pathname);
+  const target = selection?.key === key ? selection.id : walletPath?.[1] ?? params.get('wallet') ?? selection?.id ?? '';
+  const query = walletIdPattern.test(target) ? `?wallet=${target}` : '';
   return <div className="shell customer-shell">
     <aside className="customer-sidebar">
       <nav aria-label={t('dashboard.navigation')}>
-        {navigation.map(({ path, label, icon: Icon }) => <NavLink to={path} key={path} end={path === '/dashboard'}>
-          <Icon size={17} aria-hidden="true" />{t(label)}
-        </NavLink>)}
+        {[navigation.slice(0, 3), navigation.slice(3)].map((group, index) => <div key={index} className={index === 0 ? 'journey-nav' : 'workspace-nav'}>
+          {group.map(({ path, label, icon: Icon, wallet }) => <NavLink to={path + (pathname === path ? search : wallet ? query : '')}
+            key={path} end={path === '/dashboard'}>
+            <Icon size={18} aria-hidden="true" /><span>{t(label)}</span>
+          </NavLink>)}
+        </div>)}
       </nav>
     </aside>
-    <div className="customer-main"><Outlet /></div>
+    <div className="customer-main"><WalletSelection.Provider value={setSelected}><Outlet /></WalletSelection.Provider></div>
   </div>;
 }
 
@@ -57,7 +69,10 @@ function DashboardSignOut() {
 
 export function DashboardOverview() {
   const { t } = useTranslation();
-  const { data, error, retry } = useDashboardResource(firstWalletPage);
+  const [params] = useSearchParams();
+  const target = params.get('wallet');
+  const load = useCallback((signal: AbortSignal) => firstWalletPage(signal, target), [target]);
+  const { data, error, retry } = useDashboardResource(load);
   usePageTitle(t('dashboard.overview'));
   return <>
     <header><h1>{t('dashboard.overview')}</h1></header>
@@ -77,13 +92,13 @@ function CurrentWallet({ page }: { page: Awaited<ReturnType<typeof firstWalletPa
     <h2>{t('ux.current')}</h2>
     <WalletPicker picker={picker} />
     {wallet && <>
-      <p>{t(lost ? 'home.lostTitle' : 'home.personalTitle')} · {t(!wallet.isEnabled ? 'wallets.disabled' :
-        wallet.profilePublished ? 'publicModes.detailsPublic' : 'publicModes.detailsHidden')}</p>
-      <Link className="button button-primary" to={(lost ? '/dashboard/recovery' : '/dashboard/profile') + query}>
-        {t(lost ? 'dashboard.recovery' : 'dashboard.editPersonal')}</Link>
+      <div className="wallet-status" data-lost={lost && wallet.isEnabled}>
+        <ShieldCheck size={18} aria-hidden="true" /><strong>{t(!wallet.isEnabled ? 'wallets.disabled' : lost ? 'publicModes.lostActive' : 'publicModes.protected')}</strong>
+        <p>{t(wallet.profilePublished && wallet.isEnabled ? 'publicModes.detailsPublic' : 'publicModes.detailsHidden')}</p>
+      </div>
+      <Link className="button button-primary" to={'/dashboard/recovery' + query}>{t('publicModes.manageRecovery')}</Link>
       <div className="customer-actions">
-        <Link className="text-link" to={(lost ? '/dashboard/profile' : '/dashboard/recovery') + query}>
-          {t(lost ? 'dashboard.editPersonal' : 'dashboard.recovery')}</Link>
+        <Link className="text-link" to={'/dashboard/profile' + query}>{t('dashboard.editPersonal')}</Link>
         <Link className="text-link" to={'/c/' + wallet.publicId}>{t('activation.viewCard')}</Link>
         <Link className="text-link" to={'/dashboard/wallets/' + wallet.publicId}>{t('ux.walletSettings')}</Link>
       </div>

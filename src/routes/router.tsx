@@ -4,13 +4,10 @@ import { SiteLayout } from '../components/SiteLayout';
 import { AuthProvider } from '../auth/AuthContext';
 import { AccountPage, RequireAuth } from '../pages/AccountPage';
 import { AuthPage } from '../pages/AuthPage';
-import { AdminAccessPage } from '../pages/AdminAccessPage';
 import { EmailActionPage } from '../pages/EmailActionPage';
 import { ActivationPage, CardPage } from '../pages/CardPage';
 import { HomePage } from '../pages/HomePage';
 import { ErrorPage, LegalPage, SupportPage } from '../pages/InfoPage';
-import { AdminOverviewPage, AdminSettingsPage, AdminWalletsPage, AdminWalletDetailsRoute } from '../admin/pages';
-import { GenerateCardsPage } from '../admin/GenerateCardsPage';
 
 function DashboardLoading() {
   const { t } = useTranslation();
@@ -43,15 +40,16 @@ export const router = createBrowserRouter([
             ] },
           ] },
           { element: <RequireAuth verified destination="current" />, children: [
-            { path: 'admin', element: <AdminAccessPage />, hydrateFallbackElement: <DashboardLoading />, children: [
-              { index: true, element: <AdminOverviewPage /> },
-              { path: 'generate', element: <GenerateCardsPage /> },
+            { path: 'admin', lazy: async () => ({ Component: (await import('../pages/AdminAccessPage')).AdminAccessPage }),
+              hydrateFallbackElement: <DashboardLoading />, children: [
+              { index: true, lazy: async () => ({ Component: (await import('../admin/pages')).AdminOverviewPage }) },
+              { path: 'generate', lazy: async () => ({ Component: (await import('../admin/GenerateCardsPage')).GenerateCardsPage }) },
               { path: 'orders', lazy: async () => ({ Component: (await import('../admin/Orders')).OrdersPage }) },
               { path: 'activation', lazy: async () => ({ Component: (await import('../admin/Orders')).ActivationPage }) },
               { path: 'orders/:id', lazy: async () => ({ Component: (await import('../admin/OrderDetails')).OrderDetailsRoute }) },
-              { path: 'wallets', element: <AdminWalletsPage /> },
-              { path: 'wallets/:id', element: <AdminWalletDetailsRoute /> },
-              { path: 'settings', element: <AdminSettingsPage /> },
+              { path: 'wallets', lazy: async () => ({ Component: (await import('../admin/pages')).AdminWalletsPage }) },
+              { path: 'wallets/:id', lazy: async () => ({ Component: (await import('../admin/pages')).AdminWalletDetailsRoute }) },
+              { path: 'settings', lazy: async () => ({ Component: (await import('../admin/pages')).AdminSettingsPage }) },
             ] },
           ] },
           { path: 'c/:id', element: <CardPage /> },

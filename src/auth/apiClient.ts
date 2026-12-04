@@ -59,7 +59,7 @@ export function myWallet(id: string, signal: AbortSignal) {
   return authenticatedRequest<OwnedWallet>(`/api/me/wallets/${id}`, { signal });
 }
 
-export function updateWalletMode(id: string, body: { mode: WalletMode; version: number; publish: boolean }, signal: AbortSignal) {
+export function updateWalletMode(id: string, body: { mode: WalletMode; version: number; publish: boolean; recoveryVersion?: number }, signal: AbortSignal) {
   if (!walletIdPattern.test(id)) throw new ApiClientError(400, 'BAD_REQUEST');
   return authenticatedRequest<OwnedWallet>(`/api/me/wallets/${id}/mode`, { method: 'PATCH', body, signal });
 }
