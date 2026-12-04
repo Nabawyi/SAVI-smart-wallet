@@ -1,6 +1,21 @@
 import type { Platform } from '../../../shared/profile';
 import type { WalletMode } from '../../../shared/wallets';
 
+import type { Channel, Delivery, OrderContact, OrderCounts } from '../../../shared/orders';
+
+export interface OrderDocument extends OrderContact {
+  id: string;
+  delivery: Delivery;
+  walletIds: string[];
+  version: number;
+  createdAt: string;
+  updatedAt: string;
+  createdBy: string;
+  updatedBy: string;
+  counts: OrderCounts;
+  filterKeys: string[];
+}
+
 export type FirestoreTimestamp = string;
 
 export interface UserDocument {
@@ -38,6 +53,11 @@ export interface WalletDocument {
   batchLabel?: string;
   pinStatus?: 'notIssued' | 'issued' | 'consumed';
   pinVersion?: number;
+  orderId?: string | null;
+  sentVersion?: number | null;
+  sentChannel?: Channel | null;
+  sentBy?: string | null;
+  sentAt?: string | null;
   createdAt: FirestoreTimestamp;
   activatedAt: FirestoreTimestamp | null;
   updatedAt: FirestoreTimestamp;

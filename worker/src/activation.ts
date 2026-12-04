@@ -6,6 +6,8 @@ import { createPinSecurity, invalidatePin } from './security/pins';
 import { pinFailureWrites, pinLimitKeys, pinLockTime } from './security/rateLimits';
 import { boundedString, exactObject, invalid, readJson } from './validation';
 
+import { projectLinkedChange, readOrder } from './orderState';
+
 function available(wallet: WalletDocument | null, id: string): wallet is WalletDocument & { ownerUid: null; lifecycleStatus: 'unactivated'; isEnabled: true } {
   return wallet?.publicId === id && wallet.isEnabled === true
     && wallet.lifecycleStatus === 'unactivated' && wallet.ownerUid === null;
@@ -22,6 +24,7 @@ export async function activationStatus(db: Firestore, id: string, uid: string): 
   if (wallet.isEnabled !== true) return { state: 'disabled' };
   if (wallet.lifecycleStatus === 'activated') return { state: 'claimed' };
   if (!available(wallet, id)) return { state: 'unavailable' };
+  if (wallet.orderId && (await readOrder(db.read, wallet.orderId)).delivery !== 'delivered') return { state: 'pendingPin' };
   return { state: wallet.pinStatus === 'issued' ? 'ready' : 'pendingPin' };
 }
 
@@ -40,7 +43,7 @@ export async function activateWallet(db: Firestore, id: string, uid: string, req
   if (!activationPinPattern.test(pin)) return invalid();
   const keys = await pinLimitKeys(id, uid);
 
-  return db.transact<ActivationOutcome>(async (_read, batch) => {
+  return db.transact<ActivationOutcome>(async (read, batch) => {
     const [wallet, activation, walletLimit, accountLimit] = await batch([
       { collection: 'wallets', id },
       { collection: 'activationSecrets', id },
@@ -52,6 +55,8 @@ export async function activateWallet(db: Firestore, id: string, uid: string, req
       return { writes: [], result: { error: 'CONFLICT' } };
     }
 
+    const order = wallet.orderId ? await readOrder(read, wallet.orderId) : undefined;
+    if (order && order.delivery !== 'delivered') return { writes: [], result: { error: 'CONFLICT' } };
     const records = [walletLimit, accountLimit];
     const now = Date.now();
     const lockedUntil = Math.max(pinLockTime(records), Date.parse(activation.lockedUntil ?? '') || 0);
@@ -79,7 +84,7 @@ export async function activateWallet(db: Firestore, id: string, uid: string, req
         kind: 'patch', collection: 'activationSecrets', id,
         data: invalidatePin(),
         serverTimes: ['consumedAt'],
-      }],
+      }, ...await projectLinkedChange({ read, readBatch: batch }, { ...wallet, ownerUid: uid, lifecycleStatus: 'activated', pinStatus: 'consumed' }, undefined, order)],
       result: { state: 'activated' },
     };
   });

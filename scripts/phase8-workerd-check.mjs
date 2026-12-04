@@ -15,6 +15,7 @@ const cases = [
   ['GET','/api/health',200], ['GET','/api/cards/invalid',404], ['POST','/api/cards/'+id,405],
   ['PATCH','/api/me/wallets/'+id+'/mode',401], ['GET','/api/me/wallets/'+id+'/mode',405],
   ['GET','/api/me/wallets/'+id,401], ['GET','/api/me/profile',401], ['GET','/api/admin/health',401],
+  ['GET','/api/admin/orders/summary',401], ['POST','/api/admin/orders/search',401],
 ];
 function headers(reply) {
   return { status: reply.status, cache: reply.headers.get('Cache-Control'), robots: reply.headers.get('X-Robots-Tag'),
@@ -43,6 +44,7 @@ try {
   const exportHarness=await build({entryPoints:['src/admin/qrExport.ts'],bundle:true,format:'esm',write:false,
     platform:'browser',define:{'import.meta.env':'{}'}});
   const {chromium,firefox,webkit}=await import('@playwright/test');
+  const builtRoutes = ['/', '/login', '/c/invalid', '/dashboard', '/admin/orders'];
   for(const [engine,options] of [[chromium,{executablePath:process.env.SAVI_BROWSER_PATH}],[chromium,{channel:'msedge'}],[chromium,{channel:'chrome'}],[firefox,{}],[webkit,{}]]) {
   const browser=await engine.launch(options);
   try {
@@ -50,10 +52,13 @@ try {
     const errors=[];
     await tab.exposeFunction('recordPolicyFailure',directive=>errors.push(directive));
     await tab.addInitScript(()=>document.addEventListener('securitypolicyviolation',e=>window.recordPolicyFailure(e.effectiveDirective)));
-    for(const [i,route] of ['/', '/login','/c/invalid','/dashboard'].entries()){
-      await tab.setViewportSize({width:[320,375,768,1280][i],height:820});
+    for(const [i,route] of builtRoutes.entries()){
+      await tab.setViewportSize({width:[320,375,768,1280,320][i],height:820});
       const response=await tab.goto(new URL(route,await worker.ready).href);
       if(!response.headers()['content-security-policy']?.includes("default-src 'self'")) throw Error('Missing enforced CSP');
+      if(route === '/admin/orders' && !response.headers()['permissions-policy']?.includes('camera=(self)')) {
+        throw Error('Missing same-origin camera policy');
+      }
       await tab.getByRole('main').waitFor();
     }
     await tab.goto(new URL('/login',await worker.ready).href);
@@ -98,7 +103,7 @@ try {
       await download.delete();
     }
     if(errors.length) throw Error('CSP blocked '+[...new Set(errors)].join(','));
-    console.log('Four built routes and five local CSP export checks passed:',options.channel || engine.name());
+    console.log('Five built routes and five local CSP export checks passed:',options.channel || engine.name());
   } finally {await browser.close()}
   }
 } finally { await worker.dispose(); }

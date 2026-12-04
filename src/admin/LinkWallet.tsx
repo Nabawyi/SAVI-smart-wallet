@@ -1,0 +1,96 @@
+import { useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import type { AdminWallet } from '../../shared/wallets';
+import { adminRequest } from '../auth/apiClient';
+import { cardUrl, walletLookup } from '../config/qr';
+import { qrImage } from './qrExport';
+
+function Scanner({ found, close }: { found: (value: string) => void; close: () => void }) {
+  const { t } = useTranslation();
+  const video = useRef<HTMLVideoElement>(null);
+  const [failed, setFailed] = useState(false);
+  const onFound = useRef(found);
+  onFound.current = found;
+  useEffect(() => {
+    let active = true;
+    let stream: MediaStream | undefined;
+    let timer: number | undefined;
+    function stop() {
+      active = false;
+      window.clearTimeout(timer);
+      stream?.getTracks().forEach(track => track.stop());
+    }
+    async function start() {
+      stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false });
+      if (!active || !video.current) { stop(); return; }
+      const element = video.current;
+      element.srcObject = stream;
+      await element.play();
+      const { default: decode } = await import('jsqr');
+      const canvas = document.createElement('canvas');
+      const ctx = canvas.getContext('2d', { willReadFrequently: true });
+      if (!ctx) throw Error();
+      function frame() {
+        if (!active) return;
+        try {
+          if (element.readyState >= 2 && element.videoWidth) {
+            canvas.width = Math.min(640, element.videoWidth);
+            canvas.height = Math.max(1, Math.round(canvas.width * element.videoHeight / element.videoWidth));
+            ctx!.drawImage(element,0,0,canvas.width,canvas.height);
+            const pixels = ctx!.getImageData(0,0,canvas.width,canvas.height);
+            const value = decode(pixels.data,pixels.width,pixels.height)?.data;
+            if (value) { stop(); onFound.current(value); return; }
+          }
+          timer = window.setTimeout(frame,180);
+        } catch { stop(); setFailed(true); }
+      }
+      frame();
+    }
+    void start().catch(() => { if (active) setFailed(true); stop(); });
+    const hide = () => { stop(); setFailed(true); };
+    window.addEventListener('pagehide', hide);
+    return () => { stop(); window.removeEventListener('pagehide',hide); };
+  }, []);
+  return <div>{failed ? <p role="status">{t('orders.cameraUnavailable')}</p> :
+    <video className="order-camera" aria-label={t('orders.scan')} muted autoPlay playsInline ref={video} />}
+    <button className="button button-outline" type="button" onClick={close}>{t('admin.close')}</button></div>;
+}
+
+export function LinkWallet({ pending, link }: { pending: boolean; link: (wallet: AdminWallet) => void }) {
+  const { t } = useTranslation();
+  const [input,setInput] = useState('');
+  const [scan,setScan] = useState(false);
+  const [preview,setPreview] = useState<{ wallet: AdminWallet; image: string }>();
+  const [loaded,setLoaded] = useState(false);
+  const [error,setError] = useState(false);
+  const operation = useRef<AbortController | null>(null);
+  useEffect(() => () => operation.current?.abort(),[]);
+  function clear() { operation.current?.abort(); setPreview(undefined); setLoaded(false); setError(false); }
+  async function lookup(value: string) {
+    clear(); setInput(value); setScan(false);
+    const id = walletLookup(value);
+    const url = id && cardUrl(id);
+    if (!id || !url) { setError(true); return; }
+    const controller = new AbortController();
+    operation.current = controller;
+    try {
+      const wallet = await adminRequest<AdminWallet>('/api/admin/wallets/' + id, { signal: controller.signal });
+      if (wallet.orderId || !wallet.isEnabled || wallet.lifecycleStatus !== 'unactivated' || wallet.pinStatus === 'consumed') throw Error();
+      const image = await qrImage(url);
+      if (!controller.signal.aborted) setPreview({ wallet, image });
+    } catch { if (!controller.signal.aborted) setError(true); }
+  }
+  return <section className="admin-panel"><h2>{t('orders.link')}</h2>
+    <form className="form-fields" onSubmit={e => { e.preventDefault(); void lookup(input); }}>
+      <label className="field">{t('orders.lookup')}<input dir="ltr" maxLength={512} autoComplete="off" value={input}
+        onChange={e => { clear(); setInput(e.target.value); }} /></label>
+      <div className="admin-actions"><button className="button button-outline" disabled={!input.trim()}>{t('admin.previewQr')}</button>
+        {!scan && <button className="button button-outline" type="button" onClick={() => { clear(); setScan(true); }}>{t('orders.scan')}</button>}</div>
+    </form>
+    {scan && <Scanner found={value => void lookup(value)} close={() => setScan(false)} />}
+    {error && <p role="alert">{t('orders.ineligible')}</p>}
+    {preview && <div className="order-preview"><img src={preview.image} width={180} height={180} alt={t('admin.qrAlt')} onLoad={() => setLoaded(true)} />
+      <bdi dir="ltr">{preview.wallet.publicId}</bdi>{preview.wallet.pinStatus === 'issued' && <p>{t('orders.withdraw')}</p>}
+      <button className="button button-primary" disabled={pending || !loaded} onClick={() => link(preview.wallet)}>{t('orders.confirmLink')}</button></div>}
+  </section>;
+}

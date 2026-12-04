@@ -1102,3 +1102,7 @@ Phase 5 implements the permanent card activation flow, authenticated owner reads
 ## Phase 8 local security hardening
 
 The local Worker adds authoritative Firebase account checks and a public card rate-limit binding. The built application enforces CSP. The deployed development version remains Phase 7 until separate founder approval. The Phase 8 documents define the security boundaries, capacity assumptions, bounded emulator recovery exercise and production gates. [Threat model](docs/phase-8-threat-model.md), [security audit](docs/phase-8-security-audit.md), [readiness checklist](docs/production-readiness-checklist.md)
+
+## Approved local MVP extension · Order linking and activation delivery
+
+The administrator can record an external purchase reference, private purchaser contact and manual delivery state, link multiple generated wallets after QR preview, issue one PIN per eligible delivered wallet, prepare bilingual external drafts and explicitly confirm sending. Reuse the original permanent QR, verified-account activation, wallet-bound verifier, rate limits and authoritative owner. Recovering a cancelled or returned unactivated wallet requires explicit physical custody confirmation and atomic withdrawal of its PIN. Activated returns go to support. Customer profiles and storefront operation remain independent. Scope and founder workflow are defined in the [administrator guide](docs/admin-order-activation-workflow.md).

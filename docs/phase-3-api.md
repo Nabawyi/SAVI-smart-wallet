@@ -127,3 +127,23 @@ A private transport maps the client's typed fixture paths into `_phase3_validati
 ## Phase 8 local API changes
 
 Protected routes add one authoritative Firebase Auth account lookup before role or ownership checks. Revoked, disabled and deleted sessions receive 401, and sensitive routes require the current email and signed claim to agree. A provider/configuration failure returns 503. Public health and anonymous card scans skip the account lookup. Well-formed anonymous card reads use the edge rate-limit binding before Firestore and return 429 with a 60-second Retry-After on rejection. Direct malformed IDs return 404. [Local security audit](phase-8-security-audit.md)
+
+## Private order API
+
+All routes under `/api/admin/orders` use the existing signed Firebase token, authoritative account check and current verified administrator document. Responses are no-store. Use JSON bodies for search and mutations. An order ID is a 32-character lowercase hexadecimal digest of the normalized immutable reference. API paths contain only opaque identifiers.
+
+| Method and path relative to /api/admin/orders | Request and result |
+| --- | --- |
+| POST / | reference, customer, phone and optional email, notes. Returns id. Duplicate normalized references conflict. |
+| POST /search | Optional search, delivery, state, cursor. Returns up to 20 rows with id, reference, customer, delivery and walletCount, plus nextCursor. Search details stay in the body. |
+| GET /summary | Four current counts with units defined in the founder guide. One batch of eight fixed summary shards. |
+| GET /:id | Purchase fields, server timestamps, version, delivery and per-wallet allowlisted state, availability, PIN version/status and confirmed channel. Reads one bounded order snapshot. |
+| PATCH /:id | version and either delivery alone or customer, phone, email and notes. Closed orders reject edits. Delivered orders can close. Contact changes conflict after issuance. |
+| POST /:id/link | version, walletId, pinVersion from preview. Validates association, ownership, availability and capacity. Withdraws an existing standalone verifier. |
+| POST /:id/generate-pin, /:id/regenerate-pin | version, walletId and pinVersion. Regeneration additionally requires confirm=true. One successful response contains pin, pinVersion and pinStatus. |
+| POST /:id/confirm-sent | version, walletId, pinVersion, channel (whatsapp/email). Requires a current issued PIN and an eligible delivered wallet. Email requires an order email. |
+| POST /:id/release | version, walletId, pinVersion, recovered=true. Requires closed order and an unactivated wallet. Removes current verifier and clears association atomically. |
+
+Private collections are `orders` (purchase, active wallet IDs, version, server timestamps, creating/last editing admin, counts and hashed search keys), `orderReleases` (order and wallet IDs, prior version, administrator and server time), and `orderTotals` (eight fixed count shards). Wallets gain only the active order ID and current sending metadata. Previously generated wallets with missing fields remain standalone. The order's counts and filter keys are transactional reporting projections. Detail views derive each wallet's status directly from canonical lifecycle, availability, PIN and sending fields plus manual delivery. Customer activation, administrative disabling and generation/regeneration update projections in the same transaction.
+
+Single-field array indexing supports combined exact search, delivery and activation filters. A query retrieves at most 21 projected documents ordered by name, with an exclusive document-name cursor. Links are bounded to 20 per order. A transaction may read the linked wallets in one batch. Summary reads stay bounded as the number of orders grows. Existing admin wallet issuance endpoints now conflict on order-linked wallets. The original customer activation endpoint checks delivered status inside its transaction. Public and customer response field allowlists are unchanged. [Founder guide](admin-order-activation-workflow.md)

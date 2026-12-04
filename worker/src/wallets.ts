@@ -8,8 +8,11 @@ import { parsePersonal, parseRecovery } from './profile';
 import { createPinSecurity, generatePin, generateWalletId } from './security/pins';
 import { boundedInteger, boundedString, exactObject, invalid, readJson, walletIdentifier, walletLifecycle, walletMode } from './validation';
 
+import { conflict, projectLinkedChange, readOrder, type OrderGuard } from './orderState';
+
 export function walletSummary(wallet: WalletDocument): AdminWallet {
   return {
+    ...(wallet.orderId && { orderId: wallet.orderId }),
     publicId: wallet.publicId, lifecycleStatus: wallet.lifecycleStatus, isEnabled: wallet.isEnabled,
     mode: wallet.mode, batchId: wallet.batchId ?? null, batchLabel: wallet.batchLabel ?? '',
     createdAt: wallet.createdAt, activatedAt: wallet.activatedAt ?? null,
@@ -139,16 +142,20 @@ export async function generateWallets(db: Firestore, request: Request, administr
   throw new ApiError('CONFLICT');
 }
 
-export async function issueWalletPin(db: Firestore, id: string, expectedVersion: number | null, secret: string | undefined) {
+export async function issueWalletPin(db: Firestore, id: string, expectedVersion: number | null, secret: string | undefined,
+  guard?: OrderGuard & { pinVersion: number; uid: string }) {
   const security = await createPinSecurity(secret);
   const rateId = `pin-regeneration:${id}`;
   const regenerate = expectedVersion !== null;
   const candidate = generatePin();
   const candidateVerifier = await security.verifier(id, candidate);
-  return db.transact(async (read) => {
+  return db.transact(async (read, readBatch) => {
     const wallet = await read('wallets', id);
     if (!wallet || wallet.publicId !== id) throw new ApiError('NOT_FOUND');
     const pinVersion = wallet.pinVersion ?? 0;
+    if ((wallet.orderId ?? null) !== (guard?.id ?? null) || (guard && guard.pinVersion !== pinVersion)) conflict();
+    const order = guard ? await readOrder(read, guard.id, guard.version) : undefined;
+    if (order && order.delivery !== 'delivered') conflict();
     if (wallet.lifecycleStatus !== 'unactivated' || wallet.ownerUid !== null || wallet.isEnabled !== true
       || (regenerate && expectedVersion !== pinVersion) || wallet.pinStatus === 'consumed'
       || (!regenerate && wallet.pinStatus === 'issued')) throw new ApiError('CONFLICT');
@@ -176,17 +183,22 @@ export async function issueWalletPin(db: Firestore, id: string, expectedVersion:
       kind: previous ? 'patch' : 'create', collection: 'activationSecrets', id,
       data: previous ? { pinVerifier } : { pinVerifier, consumed: false, consumedAt: null, failedAttempts: 0, lockedUntil: null },
       serverTimes: ['generatedAt'],
-    }, { kind: 'patch', collection: 'wallets', id, data: { pinStatus: 'issued', pinVersion: pinVersion + 1 }, serverTimes: ['updatedAt'] });
+    });
+    const update = { pinStatus: 'issued' as const, pinVersion: pinVersion + 1,
+      ...(order && { sentAt: null, sentVersion: null, sentChannel: null, sentBy: null }) };
+    writes.push({ kind: 'patch', collection: 'wallets', id, data: update, serverTimes: ['updatedAt'] },
+      ...await projectLinkedChange({ read, readBatch }, { ...wallet, ...update }, guard?.uid, order));
     return { writes, result: { pin, pinStatus: 'issued' as const, pinVersion: pinVersion + 1 } };
   });
 }
 
-export async function setAvailability(db: Firestore, id: string, enabled: boolean) {
-  return db.transact(async (read) => {
+export async function setAvailability(db: Firestore, id: string, enabled: boolean, uid?: string) {
+  return db.transact(async (read, readBatch) => {
     const wallet = await findWallet({ read }, id);
     const writes: Write[] = wallet.isEnabled === enabled ? [] : [{
       kind: 'patch', collection: 'wallets', id, data: { isEnabled: enabled }, serverTimes: ['updatedAt'],
     }];
+    if (writes.length) writes.push(...await projectLinkedChange({ read, readBatch }, { ...wallet, isEnabled: enabled }, uid));
     return { writes, result: walletSummary({ ...wallet, isEnabled: enabled }) };
   });
 }

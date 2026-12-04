@@ -60,7 +60,7 @@ function CountryPicker({ country, field, change }: {
   </div>;
 }
 
-function Field({ field, value, error, change, country = 'EG', setCountry }: {
+export function Field({ field, value, error, change, country = 'EG', setCountry }: {
   field: TextField; value: string; error?: ValidationError; change: (value: string) => void;
   country?: CountryCode; setCountry: (country: CountryCode) => void;
 }) {

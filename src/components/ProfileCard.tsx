@@ -33,7 +33,7 @@ export function ContactActions({ phone, whatsapp, email, message }: { phone?: st
 export function PersonalProfileContent({ profile, heading, emptyText }: {
   profile: Partial<PersonalProfile>; heading: string; emptyText: string;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const website = normalizeProfileUrl(profile.website);
   const links = (profile.socialLinks ?? []).flatMap(({ label, url, platform }) => {
     const href = platforms.includes(platform) && normalizeSocialUrl(url, platform);
@@ -50,7 +50,9 @@ export function PersonalProfileContent({ profile, heading, emptyText }: {
       <Globe2 size={16} aria-hidden="true" /> {t('dashboard.fields.website')}</a>}
     {links.length > 0 && <ul className="customer-preview-links">
       {links.map(({ label, href, platform }, index) => <li key={index}><a className="text-link" dir="auto" href={href}
-        target="_blank" rel="noopener noreferrer"><BrandIcon platform={platform} /> {label}</a></li>)}
+        target="_blank" rel="noopener noreferrer"><BrandIcon platform={platform} /> {platform === 'tiktok' &&
+          !['ar', 'en'].some((lng) => label.trim().toLowerCase() === i18n.t('dashboard.platforms.tiktok', { lng }).toLowerCase())
+          && <span>{t('dashboard.platforms.tiktok')} · </span>}{label}</a></li>)}
     </ul>}
     {profile.bio && <p className="profile-plain-text" dir="auto">{profile.bio}</p>}
     {!Object.values(profile).some((value) => value?.length) && <p>{emptyText}</p>}

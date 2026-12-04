@@ -1,4 +1,4 @@
-import { Grid2X2, LayoutDashboard, QrCode, Settings, ShieldCheck } from 'lucide-react';
+import { Grid2X2, LayoutDashboard, Package, QrCode, Settings, ShieldCheck } from 'lucide-react';
 import { signOut } from '@firebase/auth';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -12,6 +12,7 @@ const sections = [
   { path: '/admin', title: 'overview', icon: LayoutDashboard },
   { path: '/admin/generate', title: 'generate', icon: QrCode },
   { path: '/admin/wallets', title: 'wallets', icon: Grid2X2 },
+  { path: '/admin/orders', title: 'orders', icon: Package },
   { path: '/admin/settings', title: 'settings', icon: Settings },
 ] as const;
 

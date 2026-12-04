@@ -4,3 +4,8 @@ Icons licensed under CC BY 4.0: https://creativecommons.org/licenses/by/4.0/
 Brand names and logos are trademarks of their respective owners.
 Google G supplied by Google for Google Sign-In.
 https://developers.google.com/identity/branding-guidelines
+The video camera beside TikTok links is a Lucide icon.
+Lucide and Feather license notices: /licenses/Lucide.txt
+Local QR decoding uses jsQR: /licenses/jsQR.txt
+Egyptian flag from flag-icons: /licenses/flag-icons-MIT.txt
+Manrope and IBM Plex Sans Arabic: /licenses/Manrope-OFL.txt and /licenses/IBM-Plex-Sans-Arabic-OFL.txt

@@ -27,6 +27,7 @@ export type OwnedWallet = {
 export type OwnedWalletPage = { wallets: OwnedWallet[]; total?: number; nextCursor: string | null };
 
 export interface AdminWallet {
+  orderId?: string;
   publicId: string;
   lifecycleStatus: 'unactivated' | 'activated';
   isEnabled: boolean;

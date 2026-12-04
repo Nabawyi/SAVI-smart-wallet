@@ -6,7 +6,13 @@ import type { Fields } from './values';
 import type { ProfileSection } from '../../../shared/profile';
 import { BackendUnavailable, fetchUpstream } from '../backendDiagnostics';
 
+import type { OrderDocument } from './models';
+import type { OrderCounts } from '../../../shared/orders';
+
 interface Collections {
+  orders: OrderDocument;
+  orderTotals: OrderCounts;
+  orderReleases: { orderId: string; walletId: string; administratorUid: string; pinVersion: number; createdAt: string };
   users: UserDocument;
   wallets: WalletDocument;
   activationSecrets: ActivationSecretDocument;
@@ -24,6 +30,7 @@ type BatchDocuments<R extends readonly Reference<Collection>[]> = {
 type Create<C extends Collection> = { kind: 'create'; data: Partial<Collections[C]> };
 type Patch<C extends Collection> = { kind: 'patch'; data: Partial<Collections[C]> };
 export type Write = { [C in Collection]: Reference<C> & (Create<C> | Patch<C>) & { serverTimes?: Field<C>[] } }[Collection];
+export type TransactionWrite = Write | { kind: 'withdrawPin'; collection: 'activationSecrets'; id: string };
 type Document = { name: string; fields?: Fields };
 type RestError = { error?: { status?: string } };
 
@@ -31,15 +38,18 @@ const fields = {
   users: ['uid', 'accountEmail', 'fullName', 'professionalTitle', 'bio', 'phone', 'whatsapp', 'publicEmail', 'website', 'socialLinks', 'personalVersion', 'recoveryVersion',
     'recoveryName', 'recoveryPhone', 'recoveryWhatsapp', 'rewardEnabled', 'rewardMessage', 'preferredLanguage', 'createdAt', 'updatedAt'],
   wallets: ['publicId', 'ownerUid', 'lifecycleStatus', 'isEnabled', 'mode', 'publishedMode', 'modeVersion',
-    'batchId', 'batchLabel', 'pinStatus', 'pinVersion', 'createdAt', 'activatedAt', 'updatedAt'],
+    'batchId', 'batchLabel', 'pinStatus', 'pinVersion', 'orderId', 'sentVersion', 'sentBy', 'sentChannel', 'sentAt', 'createdAt', 'activatedAt', 'updatedAt'],
   activationSecrets: ['pinVerifier', 'consumed', 'generatedAt', 'consumedAt', 'failedAttempts', 'lockedUntil'],
+  orders: ['id','reference','customer','phone','email','notes','delivery','walletIds','version','createdAt','updatedAt','createdBy','updatedBy','counts','filterKeys'],
+  orderTotals: ['awaitingDelivery','awaitingPin','sent','activated'],
+  orderReleases: ['orderId','walletId','administratorUid','pinVersion','createdAt'],
   admins: ['uid', 'createdAt'],
   rateLimits: ['count', 'windowStartedAt', 'lockedUntil'],
   walletGenerations: ['administratorUid', 'batchId', 'batchLabel', 'walletIds', 'createdAt'],
 } satisfies { [C in Collection]: Field<C>[] };
 
 const immutable = new Set(['uid', 'publicId', 'createdAt', 'batchId', 'batchLabel']);
-const timestamps = new Set(['createdAt', 'updatedAt', 'activatedAt', 'generatedAt', 'consumedAt', 'lockedUntil', 'windowStartedAt']);
+const timestamps = new Set(['createdAt', 'updatedAt', 'activatedAt', 'sentAt', 'generatedAt', 'consumedAt', 'lockedUntil', 'windowStartedAt']);
 
 export class FirestoreError extends Error {
   constructor(readonly code: 'ABORTED' | 'CONFLICT' | 'UNAVAILABLE') { super(code); }
@@ -51,7 +61,8 @@ function reference(root: string, collection: Collection, id: string) {
   return `${root}/${collection}/${id}`;
 }
 
-function writeBody(root: string, write: Write) {
+function writeBody(root: string, write: TransactionWrite) {
+  if (write.kind === 'withdrawPin') return { delete: reference(root, 'activationSecrets', write.id), currentDocument: { exists: true } };
   if (write.collection === 'admins') throw new Error('admin_writes_require_console');
   if (write.collection === 'walletGenerations' && write.kind !== 'create') throw new Error('read_only_document');
   const name = reference(root, write.collection, write.id);
@@ -132,7 +143,7 @@ export function createFirestore(project: string, accessToken: (invalidToken?: st
     return doc ? decodeFields(doc.fields) : null;
   }
 
-  async function readBatch<const R extends readonly Reference<Collection>[]>(references: R, transaction: string) {
+  async function readBatch<const R extends readonly Reference<Collection>[]>(references: R, transaction?: string) {
     const names = references.map(({ collection, id }) => reference(root, collection, id));
     const rows = await call<{ found?: Document; missing?: string }[]>(':batchGet', { documents: names, transaction });
     const documents = new Map<string, Record<string, unknown> | null>();
@@ -144,7 +155,7 @@ export function createFirestore(project: string, accessToken: (invalidToken?: st
     return names.map((name) => documents.get(name)) as BatchDocuments<R>;
   }
 
-  async function commit(writes: readonly Write[], transaction?: string) {
+  async function commit(writes: readonly TransactionWrite[], transaction?: string) {
     if ((!writes.length && !transaction) || writes.length > 20) throw new Error('invalid_write_count');
     await call(':commit', { writes: writes.map((write) => writeBody(root, write)), ...(transaction && { transaction }) });
   }
@@ -152,7 +163,7 @@ export function createFirestore(project: string, accessToken: (invalidToken?: st
   async function transact<T>(operation: (
     readInTransaction: typeof read,
     readBatchInTransaction: <const R extends readonly Reference<Collection>[]>(references: R) => Promise<BatchDocuments<R>>,
-  ) => Promise<{ writes: readonly Write[]; result: T }>) {
+  ) => Promise<{ writes: readonly TransactionWrite[]; result: T }>) {
     let retryTransaction: string | undefined;
     for (let attempt = 0; attempt < 3; attempt++) {
       let transaction: string | undefined;
@@ -269,6 +280,19 @@ export function createFirestore(project: string, accessToken: (invalidToken?: st
     return { count, readTime: row?.readTime };
   }
 
+  async function searchOrders(key: string, cursor?: string) {
+    const rows = await call<{ document?: Document }[]>(':runQuery', { structuredQuery: {
+      from: [{ collectionId: 'orders' }],
+      select: { fields: ['id','reference','customer','delivery','walletIds'].map(fieldPath => ({ fieldPath })) },
+      where: { fieldFilter: { field: { fieldPath: 'filterKeys' }, op: 'ARRAY_CONTAINS', value: encodeValue(key) } },
+      orderBy: [{ field: { fieldPath: '__name__' }, direction: 'ASCENDING' }],
+      ...(cursor && { startAt: { before: false, values: [{ referenceValue: reference(root, 'orders', cursor) }] } }),
+      limit: 21,
+    } });
+    return (rows ?? []).flatMap(({ document }) => document
+      ? [decodeFields(document.fields) as Pick<OrderDocument, 'id'|'reference'|'customer'|'delivery'|'walletIds'>] : []);
+  }
+
   async function ownedWalletOverview(uid: string) {
     const { count: total, readTime } = await countWalletDocuments(ownedWalletQuery(uid));
     if (total === 0) return { counts: { total: 0, enabled: 0, disabled: 0 }, documents: [] };
@@ -282,7 +306,7 @@ export function createFirestore(project: string, accessToken: (invalidToken?: st
   }
 
   return {
-    read, readPublicProfile, query, commit, transact, listWallets, listOwnedWallets, ownedWalletOverview,
+    read, readBatch, searchOrders, readPublicProfile, query, commit, transact, listWallets, listOwnedWallets, ownedWalletOverview,
     countWallets: async (filter?: WalletFilter) => (await countWalletDocuments(walletQuery(filter))).count,
     countOwnedWallets: async (uid: string) => (await countWalletDocuments(ownedWalletQuery(uid))).count,
     create: (write: Omit<Write, 'kind'>) => commit([{ ...write, kind: 'create' } as Write]),

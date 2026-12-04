@@ -17,6 +17,8 @@ import { walletIdPattern } from '../../shared/wallets';
 import { generateWallets, issueWalletPin, publicCard, setAvailability, walletDetails, walletList, walletStats } from './wallets';
 import { boundedInteger, exactObject, invalid, readJson, walletIdentifier } from './validation';
 
+import { orderMethod, orderPath, orderRoute } from './orders';
+
 let connection: { config: ReturnType<typeof serviceAccount>; token: ReturnType<typeof firestoreTokenProvider>; db: Firestore } | undefined;
 
 function services(env: Env) {
@@ -39,9 +41,10 @@ export function createApi(verify?: (token: string, project: string) => Promise<I
     const customer = /^\/api\/me\/wallets(?:\/([^/]+)(\/mode)?)?$/.exec(path);
     const profile = /^\/api\/me\/profile(?:\/(personal|recovery))?$/.exec(path);
     const generate = path === '/api/admin/wallets/generate';
-    const admin = wallet || ['/api/admin/health', '/api/admin/stats', '/api/admin/wallets'].includes(path);
+    const order = orderPath.exec(path);
+    const admin = order || wallet || ['/api/admin/health', '/api/admin/stats', '/api/admin/wallets'].includes(path);
     if (!admin && !card && !activation && !customer && !profile && path !== '/api/health' && path !== '/api/me') return failure('NOT_FOUND');
-    const method = wallet?.[2] === 'availability' || profile?.[1] || customer?.[2]
+    const method = order ? orderMethod(order, request.method) : wallet?.[2] === 'availability' || profile?.[1] || customer?.[2]
       ? 'PATCH' : generate || wallet?.[2] || card?.[2] ? 'POST' : 'GET';
     if (request.method !== method) return failure('METHOD_NOT_ALLOWED', { allowedMethod: method });
 
@@ -93,6 +96,7 @@ export function createApi(verify?: (token: string, project: string) => Promise<I
         if (path === '/api/admin/health') return success({ status: 'ok', firestore: 'reachable' });
         if (path !== '/api/admin/wallets' && searchParams.size) return invalid();
         const db = connect(env);
+        if (order) return success(await orderRoute(db, order, request, identity.uid, env.ACTIVATION_PIN_SECRET));
         if (path === '/api/admin/stats') return success(await walletStats(db));
         if (path === '/api/admin/wallets') return success(await walletList(db, searchParams));
         if (generate) return success(await generateWallets(db, request, identity.uid));
@@ -100,7 +104,7 @@ export function createApi(verify?: (token: string, project: string) => Promise<I
         if (wallet?.[2] === 'availability') {
           const input = exactObject(await readJson(request), ['isEnabled', 'confirm']);
           if (input.confirm !== true || typeof input.isEnabled !== 'boolean') return invalid();
-          return success(await setAvailability(db, id, input.isEnabled));
+          return success(await setAvailability(db, id, input.isEnabled, identity.uid));
         }
         if (wallet?.[2]) {
           const regenerate = wallet[2] === 'regenerate-pin';
@@ -116,7 +120,7 @@ export function createApi(verify?: (token: string, project: string) => Promise<I
       return success({ uid, email, emailVerified, displayName, isAdmin: administrator });
     } catch (error) {
       if (error instanceof BackendUnavailable) {
-        const endpoint = activation ? '/api/wallets/:id/activation' : card ? `/api/cards/:id${card[2] ?? ''}`
+        const endpoint = order ? '/api/admin/orders' : activation ? '/api/wallets/:id/activation' : card ? `/api/cards/:id${card[2] ?? ''}`
           : customer?.[1] ? `/api/me/wallets/:id${customer[2] ?? ''}` : wallet && !generate
           ? `/api/admin/wallets/:id${wallet[2] ? `/${wallet[2]}` : ''}` : path;
         console.warn('savi.backend_unavailable', { endpoint, ...error.diagnostic });

@@ -25,7 +25,8 @@ export async function apiGet<Path extends keyof Result>(path: Path, cancellation
 }
 
 export function adminRequest<T>(path: string, options: { method?: 'POST' | 'PATCH'; body?: object; signal?: AbortSignal } = {}) {
-  if (!/^\/api\/admin\/(?:stats|wallets(?:\?[^#]*|\/[A-Za-z0-9_-]+(?:\/(?:generate-pin|regenerate-pin|availability))?)?)$/.test(path)) {
+  const orders = /^\/api\/admin\/orders(?:\/(?:search|summary|[a-f0-9]{32}(?:\/(?:link|release|confirm-sent|generate-pin|regenerate-pin))?))?$/;
+  if (!orders.test(path) && !/^\/api\/admin\/(?:stats|wallets(?:\?[^#]*|\/[A-Za-z0-9_-]+(?:\/(?:generate-pin|regenerate-pin|availability))?)?)$/.test(path)) {
     throw new ApiClientError(400, 'BAD_REQUEST');
   }
   return authenticatedRequest<T>(path, options);

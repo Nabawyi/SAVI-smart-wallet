@@ -43,9 +43,11 @@ export const router = createBrowserRouter([
             ] },
           ] },
           { element: <RequireAuth verified destination="current" />, children: [
-            { path: 'admin', element: <AdminAccessPage />, children: [
+            { path: 'admin', element: <AdminAccessPage />, hydrateFallbackElement: <DashboardLoading />, children: [
               { index: true, element: <AdminOverviewPage /> },
               { path: 'generate', element: <GenerateCardsPage /> },
+              { path: 'orders', lazy: async () => ({ Component: (await import('../admin/Orders')).OrdersPage }) },
+              { path: 'orders/:id', lazy: async () => ({ Component: (await import('../admin/OrderDetails')).OrderDetailsRoute }) },
               { path: 'wallets', element: <AdminWalletsPage /> },
               { path: 'wallets/:id', element: <AdminWalletDetailsRoute /> },
               { path: 'settings', element: <AdminSettingsPage /> },

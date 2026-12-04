@@ -7,6 +7,7 @@ import { adminRequest, ApiClientError } from '../auth/apiClient';
 import { cardUrl, qrEnvironment, walletLookup } from '../config/qr';
 import { AdminStatus, CopyButton, Modal, QrPreview, useAdminResource, WalletTable } from './ui';
 
+import { OrdersSummary } from './OrdersSummary';
 const metrics: (keyof WalletStats)[] = ['total', 'activated', 'unactivated', 'personal', 'lost', 'disabled', 'pinsIssued'];
 
 export function AdminOverviewPage() {
@@ -19,6 +20,7 @@ export function AdminOverviewPage() {
       <h1>{t('admin.overview')}</h1>
       <Link to="/admin/generate" className="button button-primary">{t('admin.generate')}</Link>
     </div>
+    <OrdersSummary />
     {stats.data ? <div className="admin-metrics">
       {metrics.map((metric) => <article className="admin-panel admin-metric" key={metric}>
         <h2>{t(`admin.metrics.${metric}`)}</h2>
@@ -163,7 +165,7 @@ function AdminWalletDetails({ id }: { id: string }) {
   const url = cardUrl(id);
   const date = new Intl.DateTimeFormat(i18n.resolvedLanguage, { dateStyle: 'medium', timeStyle: 'short' });
   const dateText = (value: string | null) => value && Number.isFinite(Date.parse(value)) ? date.format(new Date(value)) : '—';
-  const mayIssue = wallet.lifecycleStatus === 'unactivated' && wallet.isEnabled && wallet.pinStatus !== 'consumed';
+  const mayIssue = !wallet.orderId && wallet.lifecycleStatus === 'unactivated' && wallet.isEnabled && wallet.pinStatus !== 'consumed';
   const availabilityLabel = wallet.isEnabled ? 'disableWallet' : 'enableWallet';
   const confirmLabel = confirm === 'availability' ? availabilityLabel : 'regeneratePin';
 
@@ -224,7 +226,7 @@ function AdminWalletDetails({ id }: { id: string }) {
     <section className="admin-panel"><h2>{t('admin.qrTitle')}</h2><QrPreview id={id} lifecycle={wallet.lifecycleStatus} /></section>
     <section className="admin-panel">
       <h2>{t('admin.actions')}</h2>
-      {!mayIssue && <p>{t('admin.pinEligibility')}</p>}
+      {wallet.orderId ? <Link className="text-link" to={'/admin/orders/' + wallet.orderId}>{t('admin.orders')}</Link> : !mayIssue && <p>{t('admin.pinEligibility')}</p>}
       <div className="admin-actions">
         {mayIssue && wallet.pinStatus === 'notIssued' && <button className="button button-primary" disabled={pending || !checked}
           onClick={() => void run('generate-pin')}>{t('admin.issuePin')}</button>}

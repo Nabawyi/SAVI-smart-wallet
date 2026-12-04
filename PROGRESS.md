@@ -220,3 +220,44 @@ The test suite generated mobile screenshots under `test-results/ux/dashboard-en.
 - Validation and API — `shared/profile.ts`, `src/auth/apiClient.ts`, `worker/src/{authorization,profile}.ts`, package manifest and lockfile.
 - Assets — `public/google-g.svg`, `public/eg.svg`, `public/brand-notices.txt` and `public/licenses/flag-icons-MIT.txt`.
 - Verification and documentation — `tests/{firebase-emulator,secure-api}.spec.ts`, `scripts/phase8-workerd-check.mjs`, the Phase 3 API, Phase 6 dashboard and Phase 7 public modes guides, and this log.
+
+### MVP development deployment · December 3, 2026
+
+Version `c74ee824-d5e7-43ed-88cf-e6b00635255c` serves 100% of traffic. Cloudflare confirmed previous version `6d034fac-a0ac-43ff-917c-ce4f377c0f5d` remains available for rollback, all four encrypted secret bindings are present, the 60-per-minute public card limit is configured and there are zero paid subscriptions. The application continues to use the existing Firebase Spark project. [SAVI development site](https://savi-dev.savi-smart-platform.workers.dev/)
+
+From Home, customers choose their wallet, open the personal or recovery editor, then use **Save & Publish** and open the public card directly. TikTok uses a neutral video icon and a localized label in the editor and on profile links. Custom link titles still appear alongside the platform label. The underlying profile URL is preserved.
+
+| Focused check | Evidence |
+| --- | --- |
+| Hosted password sign-in and dashboard navigation | Passed on the existing verified normal test account. All four dashboard destinations worked and the empty wallet state appeared. Five observed Worker requests returned HTTP 200. |
+| Mobile layout and CSP | English LTR and Arabic RTL fit a 375 CSS-pixel Chromium viewport without horizontal overflow. The hosted HTML served enforced CSP, the local Google icon decoded, and Chromium reported zero violations in the dashboard and editor exercises. |
+| Egyptian and international numbers, social links and preview | The deployed browser build defaulted to Egypt, rejected an invalid Egyptian prefix, and submitted normalized Egyptian and US E.164 values against synthetic browser responses. It rendered the neutral TikTok icon, preserved the profile URL, removed the selected link and opened the preview after success. |
+| Wallet scope, hidden and disabled protection, mode isolation | Emulator tests passed the actual Worker and Firestore transaction and projection paths, including immediate anonymous visibility and administrative disabling. The deployed browser with synthetic responses targeted the selected wallet and offered save-only for a disabled wallet. Hosted read-only coverage included the three public demo card layouts. Live Firestore mutation and real-wallet disclosure checks for this revision remain unverified. |
+| Release regressions | TypeScript, both builds, 32 browser and Worker tests, 23 emulator tests, eight compiled Worker route checks, CSP across five desktop browser configurations and Wrangler dry run passed. The release scan found zero credential matches across 103 files. |
+| Fixture scope | The verified normal test account owns no wallets. The administrator test account has one wallet whose fixture status was unconfirmed. The hosted checks made zero application writes. |
+| Cloudflare performance | The Worker-level GraphQL window contained five HTTP 200 invocations and one client disconnect. Successful invocations had median/max CPU of 3.783/11.187 ms and median/max wall time of 580.657/1,171.203 ms. GraphQL reported zero errors and no resource-limit outcome in that window. One successful sample exceeded 10 ms CPU. Invocation-level Observability returned 403, so endpoint attribution and the cause of the disconnect remain unavailable. |
+
+Mobile screenshots are in `test-results/ux/hosted-dashboard-en.png`, `test-results/ux/hosted-dashboard-ar.png` and `test-results/ux/hosted-editor-{en,ar}-synthetic.png`. The editor images use synthetic data. Physical-device keyboards, screen readers, completed Google handoff and hosted email continuations still need device acceptance. The long editor at mobile widths is a usability item for that review.
+
+The asset review checked the Google sign-in guidelines, Font Awesome attribution and the social platform usage guidance available from the brand owners. Brand notices ship with the app. LinkedIn calls for approved colors and artwork for its profile-link mark. Production review must verify the exact remaining marks against current owner requirements, including Meta guidance that required sign-in to view here. [Google sign-in branding](https://developers.google.com/identity/branding-guidelines) · [Font Awesome license](https://fontawesome.com/license/free) · [LinkedIn profile mark](https://brand.linkedin.com/in-logo) · [Meta brand resources](https://about.meta.com/brand/resources/) · [X toolkit](https://about.x.com/en/who-we-are/brand-toolkit) · [YouTube brand resources](https://brand.youtube/)
+
+Production security and recovery gates remain open. [Production readiness checklist](docs/production-readiness-checklist.md)
+
+## Admin Orders & Activation · December 4, 2026
+
+The founder-approved local extension adds private order creation, contact edits, searchable cursor-paginated lists, manual delivery, QR lookup and camera scanning, per-wallet PIN issuance and bilingual external drafts. Administrators explicitly record sending against the current PIN version. Confirmed physical recovery is required to release a cancelled or returned unactivated wallet. Release withdraws its verifier and clears the active link atomically. Activated returns require support. Existing standalone issuance and the public and customer projections passed regression checks. [Founder workflow](docs/admin-order-activation-workflow.md) · [API contracts](docs/phase-3-api.md#private-order-api)
+
+The Worker stores purchases in `orders`, release receipts in `orderReleases` and summary counts in eight `orderTotals` shards. Wallet documents carry the active order ID and minimal current-code sending metadata. The list uses the automatic `orders.filterKeys` array index. It needs no composite index. The order cap and list page size are both 20. Search matches an exact reference, full name, complete name word or normalized phone.
+
+| Local verification | Result |
+| --- | --- |
+| TypeScript and both Vite builds | Passed |
+| Existing browser and Worker regressions | 32 passed |
+| Firebase Auth and Firestore emulator suite | 26 passed. Included authorization, direct data denial, competing assignments, release overlapping activation, PIN withdrawal and regeneration, customer privacy, two-wallet orders and cursor pagination. |
+| Compiled workerd and enforced CSP | Ten API route checks passed. The built-site and QR export checks passed on Brave, Edge, Chrome, Firefox and WebKit. Firefox passed on the rerun outside the workspace sandbox. |
+| Wrangler dev deployment dry run and credential scan | Dry run passed. Scanned 117 files across both builds and the dry-run bundle with zero configured private matches. |
+| Encrypted emulator recovery | Nine collections restored. The drill rejected a tampered archive and an overwrite. |
+
+The mobile emulator workflow passed at 320 CSS pixels in English and Arabic, including a synthetic QR camera feed, camera-denied fallback, draft URL construction and explicit sending confirmation. Screenshots are in `test-results/ux/orders-en.png` and `test-results/ux/orders-ar.png`. They show disposable emulator records after the issuance dialog closed. Physical camera and live WhatsApp and email handlers remain unverified.
+
+The change is local. A savi-dev rollout requires separate founder approval, confirmation of automatic array indexing and a disposable smoke test under the existing free-tier budgets. Any live Firestore index change requires prior approval.

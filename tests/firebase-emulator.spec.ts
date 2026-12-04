@@ -159,7 +159,7 @@ test('Firestore rules reject anonymous and signed-in clients across all managed 
   expect(account.status()).toBe(200);
   const { idToken } = await account.json() as { idToken: string };
   const base = `${firestore}/v1/projects/demo-savi/databases/(default)/documents`;
-  for (const collection of ['users', 'wallets', 'walletGenerations', 'activationSecrets', 'admins', 'rateLimits', '_saviFeasibility']) {
+  for (const collection of ['users', 'wallets', 'walletGenerations', 'activationSecrets', 'admins', 'rateLimits', '_saviFeasibility', 'orders', 'orderTotals', 'orderReleases']) {
     for (const headers of [undefined, { Authorization: `Bearer ${idToken}` }]) {
       expect((await request.get(`${base}/${collection}/fixture`, { headers })).status()).toBe(403);
       expect((await request.patch(`${base}/${collection}/fixture`, {
@@ -678,9 +678,10 @@ test('Phase 5 activation preserves the QR destination through registration and r
   await main.getByRole('button', { name: ar.ux.samePhone }).click();
   await expect(main.getByLabel(ar.dashboard.fields.whatsapp, { exact: true })).toHaveValue('٠١٠ ١٢٣٤ ٥٦٧٨');
   await expect(main.getByLabel(ar.dashboard.linkUrl)).toHaveCount(0);
-  for (const platform of ['facebook', 'instagram', 'linkedin', 'tiktok', 'x', 'youtube']) {
+  for (const platform of ['facebook', 'instagram', 'linkedin', 'x', 'youtube']) {
     await expect(main.locator('.platform-picker .brand-' + platform)).toBeVisible();
   }
+  await expect(main.getByRole('button', { name: ar.dashboard.platforms.tiktok }).locator('svg.lucide-video')).toBeVisible();
   await expect(main.locator('label .brand-whatsapp')).toBeVisible();
   await main.getByRole('button', { name: ar.dashboard.platforms.instagram }).click();
   await main.getByLabel(ar.dashboard.linkUrl).fill('@fixture');
@@ -1617,4 +1618,242 @@ test('save and publish commits only the selected wallet and rejects unauthorized
   expect(await read(hidden)).toEqual({ state: 'disabled' });
   expect((await db.read('rateLimits', await profileWriteKey(uid)))?.count).toBe(1);
   expect((await read(wallet)).profile.fullName).toBe('Fixture owner');
+});
+
+test('Order API protects purchase data and serializes a multi-wallet delivery, issuance, activation and return', async () => {
+  test.setTimeout(120_000);
+  const db = emulatorDb();
+  const api = activationApi(db);
+  const admin = generateWalletId();
+  const owner = generateWalletId();
+  await emulatorAdmin(admin);
+  const root = '/api/admin/orders';
+  const call = (path: string, method = 'GET', body?: object) => api.call(path,admin,method,body);
+  async function data<T>(response: Response): Promise<T> {
+    expect(response.status).toBe(200);
+    expect(response.headers.get('Cache-Control')).toBe('no-store');
+    return (await response.json()).data;
+  }
+  type Detail = import('../shared/orders').OrderDetails;
+  type Counts = import('../shared/orders').OrderCounts;
+  const initial = await data<Counts>(await call(root+'/summary'));
+  const order = { reference:'Fixture-'+randomUUID(), customer:'Disposable Order Fixture', phone:'٠١٠١٢٣٤٥٦٧٨', email:'recipient@example.test', notes:'Private purchase fixture' };
+  for (const invalid of [{phone:'01312345678'},{email:'bad@domain'},{unexpected:true}]) {
+    expect((await call(root,'POST',{ ...order,...invalid })).status).toBe(400);
+  }
+  const {id} = await data<{id:string}>(await call(root,'POST',order));
+  expect((await call(root,'POST',{ ...order,reference:order.reference.toLowerCase() })).status).toBe(409);
+  const second = await data<{id:string}>(await call(root,'POST',{ ...order,reference:order.reference+'-2' }));
+  let path = root+'/'+id;
+  for (const [route,method] of [[root,'POST'],[root+'/search','POST'],[root+'/summary','GET'],[path,'GET'],[path,'PATCH'],
+    ...['link','release','generate-pin','regenerate-pin','confirm-sent'].map(a=>[path+'/'+a,'POST'])] as [string,string][]) {
+    for (const [uid,status] of [[null,401],[owner,403],['unverified',403]] as const) expect((await api.call(route,uid,method,method==='GET'?undefined:{})).status).toBe(status);
+  }
+  const detail = () => call(path).then(r => data<Detail>(r));
+  const initialDetail = await detail();
+  expect(initialDetail.phone).toBe('+201012345678');
+  expect((await call(path,'PATCH',{ ...order,version:1 })).status).toBe(400);
+  const editContact = { customer:'Disposable Edited Fixture',phone:initialDetail.phone,email:order.email,notes:'Private note' };
+  expect((await call(path,'PATCH',{ ...editContact,version:1 })).status).toBe(200);
+  expect((await call(path,'PATCH',{ delivery:'delivered',version:1 })).status).toBe(409);
+  const firstWallet = await activationWallet(db,true);
+  const otherWallet = await activationWallet(db,false);
+  const assign = (path: string,version: number) => call(path+'/link','POST',{version,walletId:firstWallet,pinVersion:1});
+  const competing = await Promise.all([assign(path,2),assign(root+'/'+second.id,1)]);
+  expect(competing.every(response => response.status === 200 || response.status === 409)).toBe(true);
+  expect(competing.filter(response => response.ok).length).toBeLessThanOrEqual(1);
+  // The emulator can abort both contenders. A fresh attempt must succeed after contention clears.
+  if (competing.every(response => response.status === 409)) {
+    expect((await detail()).wallets).toHaveLength(0);
+    expect((await assign(path,2)).status).toBe(200);
+    expect((await assign(root+'/'+second.id,1)).status).toBe(409);
+  }
+  if (competing[1]!.ok) path = root+'/'+second.id;
+  const action = async (name:string, walletId:string, extra:object = {}) => {
+    const current = await detail();
+    const wallet = current.wallets.find(w=>w.id===walletId);
+    return call(path+'/'+name,'POST',{walletId,version:current.version,pinVersion:wallet?.pinVersion ?? 0,...extra});
+  };
+  const delivery = async (value:string) => call(path,'PATCH',{version:(await detail()).version,delivery:value});
+  const counts = () => call(root+'/summary').then(r=>data<Counts>(r));
+  expect(await db.read('activationSecrets',firstWallet)).toBeNull();
+  expect((await api.submit(firstWallet,owner)).status).toBe(409);
+  expect((await action('link',otherWallet)).status).toBe(200);
+  expect((await action('generate-pin',firstWallet)).status).toBe(409);
+  const legacy = '/api/admin/wallets/'+firstWallet+'/generate-pin';
+  expect((await call(legacy,'POST',{})).status).toBe(409);
+  expect((await delivery('shipped')).status).toBe(200);
+  expect((await delivery('delivered')).status).toBe(200);
+  expect((await counts()).awaitingPin).toBe(initial.awaitingPin+2);
+  const available = (enabled:boolean) => call('/api/admin/wallets/'+firstWallet+'/availability','PATCH',{isEnabled:enabled,confirm:true});
+  expect((await available(false)).status).toBe(200);
+  expect((await action('generate-pin',firstWallet)).status).toBe(409);
+  expect((await counts()).awaitingPin).toBe(initial.awaitingPin+1);
+  expect((await available(true)).status).toBe(200);
+  type Code = { pin:string; pinVersion:number };
+  const oldCode = await data<Code>(await action('generate-pin',firstWallet));
+  const independent = await data<Code>(await action('generate-pin',otherWallet));
+  expect((await action('confirm-sent',firstWallet,{channel:'email'})).status).toBe(200);
+  expect((await counts()).sent).toBe(initial.sent+1);
+  expect((await detail()).wallets.find(w=>w.id===firstWallet)?.sentChannel).toBe('email');
+  expect((await action('regenerate-pin',firstWallet,{confirm:false})).status).toBe(400);
+  const current = await data<Code>(await action('regenerate-pin',firstWallet,{confirm:true}));
+  expect(current.pin !== oldCode.pin).toBe(true);
+  expect((await counts()).sent).toBe(initial.sent);
+  expect((await action('confirm-sent',firstWallet,{channel:'email',pinVersion:oldCode.pinVersion})).status).toBe(409);
+  for (const search of [order.phone,(await detail()).reference,(await detail()).customer]) {
+    const result = await data<{orders:{id:string}[]}>(await call(root+'/search','POST',{search,delivery:'delivered',state:'issued'}));
+    expect(result.orders.map(o=>o.id)).toContain((await detail()).id);
+  }
+  expect((await action('confirm-sent',firstWallet,{channel:'whatsapp'})).status).toBe(200);
+  const snapshot = await detail();
+  const saved = JSON.stringify([snapshot, await db.read('orders',snapshot.id),await db.read('wallets',firstWallet),await db.read('activationSecrets',firstWallet)]);
+  expect(saved.includes(current.pin)).toBe(false);
+  expect((await api.submit(firstWallet,owner,oldCode.pin)).status).toBe(422);
+  expect((await api.submit(firstWallet,owner,current.pin)).status).toBe(200);
+  expect((await counts()).activated).toBe(initial.activated+1);
+  expect((await counts()).sent).toBe(initial.sent+1);
+  expect((await detail()).wallets.find(w=>w.id===firstWallet)?.state).toBe('activated');
+  expect((await action('regenerate-pin',firstWallet,{confirm:true})).status).toBe(409);
+  for (const response of [await api.call('/api/cards/'+firstWallet,null),await api.status(firstWallet,owner),
+    await api.call('/api/me/wallets/'+firstWallet,owner),await api.call('/api/me/profile',owner)]) {
+    const output = await response.text();
+    expect(response.ok).toBe(true);
+    for (const privateValue of [snapshot.customer,snapshot.reference,snapshot.phone,snapshot.notes,snapshot.email,snapshot.id]) expect(output.includes(privateValue)).toBe(false);
+  }
+  expect((await delivery('returned')).status).toBe(200);
+  expect((await action('release',firstWallet,{recovered:true})).status).toBe(409);
+  expect((await action('release',otherWallet,{recovered:false})).status).toBe(400);
+  expect((await action('regenerate-pin',otherWallet,{confirm:true})).status).toBe(409);
+  const [release,activation] = await Promise.all([action('release',otherWallet,{recovered:true}),api.submit(otherWallet,owner,independent.pin)]);
+  expect([release.status,activation.status]).toEqual([200,409]);
+  expect(await db.read('activationSecrets',otherWallet)).toBeNull();
+  expect((await db.read('wallets',otherWallet))?.orderId).toBeNull();
+  expect((await db.read('wallets',firstWallet))?.ownerUid).toBe(owner);
+  path = root+'/'+(path.endsWith(second.id)?id:second.id);
+  const released = await db.read('wallets',otherWallet);
+  expect((await action('link',otherWallet,{pinVersion:released!.pinVersion})).status).toBe(200);
+  expect((await action('link',firstWallet,{pinVersion:current.pinVersion})).status).toBe(409);
+  expect((await delivery('cancelled')).status).toBe(200);
+  expect((await action('generate-pin',otherWallet)).status).toBe(409);
+  expect((await detail()).wallets[0]?.state).toBe('cancelled');
+  expect((await counts()).awaitingDelivery).toBe(initial.awaitingDelivery);
+});
+
+test('Bilingual mobile order journey previews a local QR, prepares drafts and explicitly confirms sending', async ({page,request}) => {
+  test.setTimeout(90_000);
+  const email = randomUUID()+'@example.test';
+  const created = await request.post(identity+'/accounts:signUp?key=demo-api-key',{data:{email,password,returnSecureToken:true}});
+  const {localId,idToken} = await created.json();
+  await request.post(identity+'/accounts:sendOobCode?key=demo-api-key',{data:{requestType:'VERIFY_EMAIL',idToken}});
+  await request.post(identity+'/accounts:update?key=demo-api-key',{data:{oobCode:await actionCode(request,email,'VERIFY_EMAIL')}});
+  await emulatorAdmin(localId);
+  const db = emulatorDb();
+  const wallet = await activationWallet(db,false);
+  const api = activationApi(db);
+  await page.route('**/api/**',async route => {
+    const incoming = route.request();
+    const url = new URL(incoming.url());
+    const token = (await incoming.allHeaders()).authorization?.replace(/^Bearer /,'');
+    const claims = token ? decodeJwt(token) : null;
+    const uid = claims?.aud === 'demo-savi' && claims.sub === localId && claims.email_verified === true ? localId : null;
+    const response = await api.call(url.pathname+url.search,uid,incoming.method(),incoming.postDataJSON() ?? undefined);
+    await route.fulfill({status:response.status,headers:Object.fromEntries(response.headers),body:await response.text()});
+  });
+  await page.setViewportSize({width:320,height:740});
+  await page.goto('/admin/orders');
+  await page.getByLabel(en.auth.email).fill(email);
+  await page.getByLabel(en.auth.password).fill(password);
+  await page.getByRole('button',{name:en.common.signIn}).click();
+  await page.getByRole('button',{name:en.orders.create}).click();
+  await page.getByLabel(en.orders.reference).fill('Fixture-'+randomUUID().slice(0,8));
+  await page.getByLabel(en.orders.customer,{exact:true}).fill('Order Demo Fixture');
+  await page.getByLabel(en.dashboard.fields.phone,{exact:true}).fill('٠١١١٢٣٤٥٦٧٨');
+  await page.getByLabel(en.orders.email,{exact:true}).fill('draft+fixture@example.test');
+  await page.getByRole('button',{name:en.dashboard.save}).click();
+  await expect(page.getByRole('heading',{name:en.orders.purchase})).toBeVisible();
+  const url = new URL('/c/'+wallet,page.url()).href;
+  const qr = await (await import('qrcode')).default.toDataURL(url,{width:320});
+  await page.evaluate(() => {
+    Object.defineProperty(navigator.mediaDevices,'getUserMedia',{configurable:true,value:async()=>{throw new Error('fixture camera denied');}});
+  });
+  await page.getByRole('button',{name:en.orders.scan}).click();
+  await expect(page.getByText(en.orders.cameraUnavailable)).toBeVisible();
+  await page.getByLabel(en.orders.lookup).fill(url);
+  await page.getByRole('button',{name:en.admin.previewQr}).click();
+  await expect(page.getByRole('img',{name:en.admin.qrAlt})).toBeVisible();
+  await page.getByLabel(en.orders.lookup).fill('');
+  await page.evaluate(imageData => {
+    Object.defineProperty(navigator.mediaDevices,'getUserMedia',{configurable:true,value:async()=>{
+      const image = new Image(); image.src=imageData; await image.decode();
+      const canvas=document.createElement('canvas'); canvas.width=canvas.height=320;
+      const stream=canvas.captureStream(5); canvas.getContext('2d')!.drawImage(image,0,0);
+      return stream;
+    }});
+  },qr);
+  await page.getByRole('button',{name:en.orders.scan}).click();
+  await expect(page.getByLabel(en.orders.lookup)).toHaveValue(url);
+  await page.getByRole('button',{name:en.orders.confirmLink}).click();
+  await expect(page.getByText(en.orders.states.awaitingDelivery,{exact:true})).toBeVisible();
+  await page.getByRole('combobox',{name:en.orders.delivery,exact:true}).selectOption('delivered');
+  await page.getByRole('button',{name:en.orders.updateDelivery}).click();
+  await page.getByRole('button',{name:en.admin.issuePin}).click();
+  const dialog=page.getByRole('dialog');
+  await expect(dialog).toBeVisible();
+  // Inspect draft structure locally. No platform request, plaintext log or screenshot.
+  await page.evaluate(() => {
+    window.open = raw => {
+      const url=new URL(String(raw));
+      const pin=document.querySelector('.admin-pin')?.textContent ?? '';
+      const msg=url.searchParams.get(url.protocol==='mailto:'?'body':'text') ?? '';
+      const valid=/^\d{8}$/.test(pin) && msg.includes(pin) && msg.includes('Order Demo Fixture')
+        && (url.protocol==='mailto:' ? decodeURIComponent(url.pathname)==='draft+fixture@example.test' && !!url.searchParams.get('subject')
+        : url.origin==='https://wa.me' && url.pathname==='/201112345678');
+      document.documentElement.dataset.draft=valid?url.protocol:'invalid';
+      return null;
+    };
+  });
+  await dialog.getByRole('button',{name:en.orders.whatsapp}).click();
+  expect(await page.locator('html').getAttribute('data-draft')).toBe('https:');
+  await dialog.getByRole('button',{name:en.orders.sendEmail}).click();
+  expect(await page.locator('html').getAttribute('data-draft')).toBe('mailto:');
+  expect((await db.read('wallets',wallet))?.sentChannel).toBeNull();
+  await dialog.getByRole('button',{name:en.orders.confirmSent}).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByText(en.orders.states.sent,{exact:true})).toBeVisible();
+  await page.reload();
+  await expect(page.getByText(en.orders.states.sent,{exact:true})).toBeVisible();
+  await expect(page.locator('.admin-pin')).toHaveCount(0);
+  for (const [locale,dir] of [['en','ltr'],['ar','rtl']] as const) {
+    await page.getByRole('combobox',{name:en.common.language}).or(page.getByRole('combobox',{name:ar.common.language})).selectOption(locale);
+    await expect(page.locator('html')).toHaveAttribute('dir',dir);
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+    await page.screenshot({path:'test-results/ux/orders-'+locale+'.png',fullPage:true,style:'.firebase-emulator-warning { position: static !important; }'});
+  }
+});
+
+test('Order search combines delivery and activation filters and continues at an exclusive cursor', async () => {
+  const db=emulatorDb();
+  const admin=generateWalletId();
+  await emulatorAdmin(admin);
+  const {call}=activationApi(db);
+  const root='/api/admin/orders';
+  const customer='Cursor '+generateWalletId();
+  const created=new Set<string>();
+  for (let index=0; index<21; index++) {
+    const response=await call(root,admin,'POST',{reference:customer+'-'+index,customer,phone:'01012345678'});
+    expect(response.status).toBe(200);
+    created.add((await response.json()).data.id);
+  }
+  const find=async (cursor?:string) => {
+    const response=await call(root+'/search',admin,'POST',{search:customer,delivery:'preparing',state:'awaitingDelivery',cursor});
+    expect(response.ok).toBe(true);
+    return (await response.json()).data as {orders:{id:string}[];nextCursor:string|null};
+  };
+  const start=await find();
+  expect(start.orders).toHaveLength(20);
+  const last=await find(start.nextCursor!);
+  expect(last.orders).toHaveLength(1);
+  expect(last.nextCursor).toBeNull();
+  expect(new Set([...start.orders,...last.orders].map(o=>o.id))).toEqual(created);
 });

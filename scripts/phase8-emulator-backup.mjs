@@ -5,12 +5,15 @@ import { dirname, basename, join, relative, isAbsolute, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const schema = {
-  wallets: 'publicId ownerUid lifecycleStatus isEnabled mode publishedMode modeVersion batchId batchLabel pinStatus pinVersion createdAt activatedAt updatedAt',
+  wallets: 'publicId ownerUid lifecycleStatus isEnabled mode publishedMode modeVersion batchId batchLabel pinStatus pinVersion createdAt activatedAt updatedAt orderId sentBy sentChannel sentAt sentVersion',
   users: 'uid accountEmail fullName professionalTitle bio phone whatsapp publicEmail website socialLinks personalVersion recoveryVersion recoveryName recoveryPhone recoveryWhatsapp rewardEnabled rewardMessage preferredLanguage createdAt updatedAt',
   admins: 'uid createdAt',
   activationSecrets: 'pinVerifier consumed generatedAt consumedAt failedAttempts lockedUntil',
   walletGenerations: 'administratorUid batchId batchLabel walletIds createdAt',
   rateLimits: 'count windowStartedAt lockedUntil',
+  orders: 'id reference customer phone email notes delivery walletIds version createdAt updatedAt createdBy updatedBy counts filterKeys',
+  orderTotals: 'awaitingDelivery awaitingPin sent activated',
+  orderReleases: 'orderId walletId administratorUid pinVersion createdAt',
 };
 const collections = Object.keys(schema);
 
@@ -18,10 +21,14 @@ function validateFields(collection, fields) {
   const allowed = schema[collection].split(' ');
   for (const [field, value] of Object.entries(fields)) {
     if (!allowed.includes(field)) throw Error('Unknown backup field; review schema before continuing');
-    if (field === 'socialLinks' || field === 'walletIds') {
+    if (field === 'counts') {
+      const entries = Object.entries(value.mapValue?.fields ?? {});
+      if (entries.length !== 4 || entries.some(([key, entry]) =>
+        !schema.orderTotals.split(' ').includes(key) || !/^\d+$/.test(entry.integerValue))) throw Error('Invalid order counts');
+    } else if (['socialLinks','walletIds','filterKeys'].includes(field)) {
       if (!value.arrayValue) throw Error('Invalid array');
       for (const item of value.arrayValue.values ?? []) {
-        if (field === 'walletIds' && typeof item.stringValue === 'string') continue;
+        if (field !== 'socialLinks' && typeof item.stringValue === 'string') continue;
         if (field === 'socialLinks' && item.mapValue && Object.entries(item.mapValue.fields ?? {}).every(
           ([key, entry]) => ['platform','label','url'].includes(key) && typeof entry.stringValue === 'string')) continue;
         throw Error('Unexpected nested field');
@@ -59,7 +66,7 @@ export async function snapshot(action, project, file, key) {
     }
     const iv = randomBytes(12);
     const cipher = createCipheriv('aes-256-gcm', key, iv);
-    const data = JSON.stringify({ version: 1, project, collections, count: docs.length, docs });
+    const data = JSON.stringify({ version: 2, project, collections, count: docs.length, docs });
     if (Buffer.byteLength(data) > 8_000_000) throw Error('Backup size exceeded');
     const ciphertext = Buffer.concat([cipher.update(data, 'utf8'), cipher.final()]);
     await writeFile(file, Buffer.concat([magic, iv, cipher.getAuthTag(), ciphertext]), {flag:'wx', mode:0o600});
@@ -72,11 +79,12 @@ export async function snapshot(action, project, file, key) {
   const decipher = createDecipheriv('aes-256-gcm',key,bytes.subarray(offset,offset+12));
   decipher.setAuthTag(bytes.subarray(offset+12,offset+28));
   const backup = JSON.parse(Buffer.concat([decipher.update(bytes.subarray(offset+28)),decipher.final()]).toString());
-  if (backup.version !== 1 || backup.project !== project || !Array.isArray(backup.docs) ||
-      backup.count !== backup.docs.length || backup.count > cap || JSON.stringify(backup.collections)!==JSON.stringify(collections)) throw Error('Invalid manifest');
+  const manifestCollections = backup.version === 1 ? collections.slice(0,6) : collections;
+  if (![1,2].includes(backup.version) || backup.project !== project || !Array.isArray(backup.docs) ||
+      backup.count !== backup.docs.length || backup.count > cap || JSON.stringify(backup.collections)!==JSON.stringify(manifestCollections)) throw Error('Invalid manifest');
   const writes = backup.docs.map(({name,fields}) => {
     const [collection,id,...rest] = name.slice(root.length+1).split('/');
-    if (!name.startsWith(root+'/') || !collections.includes(collection) || !id || rest.length) throw Error('Unexpected document path');
+    if (!name.startsWith(root+'/') || !manifestCollections.includes(collection) || !id || rest.length) throw Error('Unexpected document path');
     validateFields(collection, fields);
     return { update:{name,fields}, currentDocument:{exists:false} };
   });

@@ -54,3 +54,9 @@ On 2026-11-30 the founder confirmed that `savi-smart-platform` is the approved S
 - Both rate-limit counters reached 5 across client instances. A subsequent attempt honored the wallet lock and left the wallet count unchanged.
 - Live unauthenticated REST reads and writes returned HTTP 403. A fresh signed-out Chromium session also received HTTP 403 for both operations.
 - All seven run-marked records were deleted with update-time preconditions. Follow-up reads returned HTTP 404 for every deleted record. The application Worker's routes and Firestore policy stayed unchanged.
+
+## Private purchase and manual delivery
+
+The Worker applies the same verified-session and current admin checks to order search, reads, summaries and writes. Exact field allowlists and versioned Firestore transactions protect link, issue, confirm, release and contact edits. Neither public nor customer projections include purchase data. Search uses a POST body and hashed exact-match index tokens. Treat the index as sensitive because common names and phone numbers are guessable. The association never supplies proof of identity. A bearer PIN plus a verified account can claim the wallet. Confirm the recipient before releasing the code.
+
+Only the issuing response carries the plaintext PIN. The selected WhatsApp or mailto handler intentionally receives the recipient and prepared message on explicit action. Clipboard, browser history in that service and message retention are outside SAVI control. Treat suspected misdelivery as a credential incident. Regenerate an unconsumed code and reconfirm the new version. For a consumed code, refer the claim to support. Camera access is same-origin, requires user action and permission, and frames stay in memory. [Founder workflow](admin-order-activation-workflow.md)

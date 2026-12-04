@@ -23,13 +23,19 @@ const docs=Object.entries(fixtures).map(([id,row])=>({
   name:root+'/'+id,fields:{...Object.fromEntries(Object.entries(row).map(([k,x])=>[k, typeof x==='string'?{stringValue:x}:typeof x==='boolean'?{booleanValue:x}:{integerValue:String(x)}])),
   [id.startsWith('rateLimits/')?'windowStartedAt':id.startsWith('activationSecrets/')?'generatedAt':'createdAt']:{timestampValue:'2026-01-01T00:00:00Z'}}
 }));
+docs.push(
+  {name:root+'/orders/order',fields:{customer:{stringValue:'Private purchase fixture'},filterKeys:{arrayValue:{values:[{stringValue:'||'}]}},
+    counts:{mapValue:{fields:Object.fromEntries(['awaitingDelivery','awaitingPin','sent','activated'].map(key => [key,{integerValue:'0'}]))}}}},
+  {name:root+'/orderTotals/0',fields:{sent:{integerValue:'0'}}},
+  {name:root+'/orderReleases/release',fields:{orderId:{stringValue:'order'},walletId:{stringValue:'card'}}},
+);
 async function commit(writes){
  const r=await fetch(url+':commit',{method:'POST',headers:{Authorization:'Bearer owner','Content-Type':'application/json'},body:JSON.stringify({writes})});
  assert(r.ok);
 }
 try {
  await commit(docs.map(update=>({update,currentDocument:{exists:false}})));
- assert.equal(await snapshot('backup',project,file,key),6);
+ assert.equal(await snapshot('backup',project,file,key),docs.length);
  const bytes=await readFile(file);
  assert(!bytes.includes('Private recovery fixture'));
  await assert.rejects(snapshot('restore',project,file,key));
@@ -37,12 +43,12 @@ try {
  bytes[bytes.length-1]^=1; await writeFile(file,bytes);
  await assert.rejects(snapshot('restore',project,file,key));
  bytes[bytes.length-1]^=1; await writeFile(file,bytes);
- assert.equal(await snapshot('restore',project,file,key),6);
+ assert.equal(await snapshot('restore',project,file,key),docs.length);
  for(const doc of docs){
   const r=await fetch('http://127.0.0.1:8187/v1/'+doc.name,{headers:{Authorization:'Bearer owner'},redirect:'error'});
   assert.deepEqual((await r.json()).fields,doc.fields);
  }
- console.log('Emulator restore passed for six typed collections, collision refusal and tamper rejection.');
+ console.log('Emulator restore passed for nine typed collections, collision refusal and tamper rejection.');
 }finally{
  await commit(docs.map(doc=>({delete:doc.name}))).finally(async()=>{await unlink(file).catch(()=>{});await rmdir(dir)});
 }
