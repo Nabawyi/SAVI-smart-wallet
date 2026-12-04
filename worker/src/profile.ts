@@ -1,6 +1,6 @@
 import {
   emptyPersonal, emptyRecovery, normalizeContactEmail, normalizeProfilePhone, normalizeProfileText, normalizeProfileUrl,
-  normalizeSocialUrl, platforms, profileLimits, profileReadiness, addedDuplicateSocialLinks,
+  normalizeSocialUrl, platforms, profileLimits, profileReadiness, addedDuplicateSocialLinks, personalContactFields, recoveryContactFields,
 } from '../../shared/profile';
 import type { DashboardView, PersonalProfile, Platform, ProfileSection, ProfileView, RecoveryProfile, SocialLink } from '../../shared/profile';
 import { requireWalletOwner } from './authorization';
@@ -12,20 +12,30 @@ import { ownedWalletSummary, validateOwnedDocuments } from './ownedWallets';
 import { profileWriteKey } from './security/rateLimits';
 import { boundedInteger, exactObject, invalid, readJson, walletIdentifier } from './validation';
 
-const personalFields = Object.keys(emptyPersonal);
-const recoveryFields = Object.keys(emptyRecovery);
+const personalFields = [...Object.keys(emptyPersonal), 'hiddenPersonalContacts'];
+const recoveryFields = [...Object.keys(emptyRecovery), 'hiddenRecoveryContacts'];
 const windowMs = 60_000;
 const saveLimit = 12;
 
 function parseLink(value: unknown, legacy = false): SocialLink | null {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
   const row = value as Partial<SocialLink>;
-  if (!legacy && Object.keys(row).some((key) => !['platform', 'label', 'url'].includes(key))) return null;
+  if (!legacy && (Object.keys(row).some((key) => !['platform', 'label', 'url', 'visible'].includes(key))
+    || (row.visible !== undefined && typeof row.visible !== 'boolean'))) return null;
   const platform = legacy ? row.platform ?? 'custom' : row.platform;
   if (!platforms.includes(platform as Platform)) return null;
   const label = normalizeProfileText(row.label, profileLimits.label);
   const url = normalizeSocialUrl(row.url, platform as Platform, legacy);
-  return label && url ? { platform: platform as Platform, label, url } : null;
+  const hidden = row.visible !== undefined && row.visible !== true;
+  return label && url ? { platform: platform as Platform, label, url, ...(hidden && { visible: false }) } : null;
+}
+
+function parseHiddenContacts<T extends string>(value: unknown, allowed: readonly T[], legacy: boolean): T[] | undefined {
+  if (value === undefined) return undefined;
+  if (!Array.isArray(value) || value.length > allowed.length || value.some((field) => !allowed.includes(field))) {
+    return legacy ? [...allowed] : invalid();
+  }
+  return [...new Set(value)];
 }
 
 export function parsePersonal(value: Record<string, unknown>, legacy: boolean): PersonalProfile {
@@ -46,10 +56,11 @@ export function parsePersonal(value: Record<string, unknown>, legacy: boolean): 
     if (!link && !legacy) return invalid();
     return link ? [link] : [];
   });
+  const hiddenPersonalContacts = parseHiddenContacts(value.hiddenPersonalContacts, personalContactFields, legacy);
   return {
     fullName: clean.fullName ?? '', professionalTitle: clean.professionalTitle ?? '', bio: clean.bio ?? '',
     phone: clean.phone ?? '', whatsapp: clean.whatsapp ?? '', publicEmail: clean.publicEmail ?? '',
-    website: clean.website ?? '', socialLinks,
+    website: clean.website ?? '', socialLinks, ...(hiddenPersonalContacts && { hiddenPersonalContacts }),
   };
 }
 
@@ -58,7 +69,9 @@ export function parseRecovery(value: Record<string, unknown>, legacy: boolean): 
   const recoveryWhatsapp = normalizeProfilePhone(value.recoveryWhatsapp);
   const rewardMessage = normalizeProfileText(value.rewardMessage, profileLimits.rewardMessage, true);
   if (!legacy && (recoveryPhone === null || recoveryWhatsapp === null || rewardMessage === null)) return invalid();
-  return { recoveryPhone: recoveryPhone ?? '', recoveryWhatsapp: recoveryWhatsapp ?? '', rewardMessage: rewardMessage ?? '' };
+  const hiddenRecoveryContacts = parseHiddenContacts(value.hiddenRecoveryContacts, recoveryContactFields, legacy);
+  return { recoveryPhone: recoveryPhone ?? '', recoveryWhatsapp: recoveryWhatsapp ?? '', rewardMessage: rewardMessage ?? '',
+    ...(hiddenRecoveryContacts && { hiddenRecoveryContacts }) };
 }
 
 function storedVersion(value: number | undefined) {

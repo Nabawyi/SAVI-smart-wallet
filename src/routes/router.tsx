@@ -30,11 +30,13 @@ export const router = createBrowserRouter([
           { element: <RequireAuth verified destination="current" />, children: [
             { path: 'dashboard', hydrateFallbackElement: <DashboardLoading />,
               lazy: async () => ({ Component: (await import('../dashboard/Dashboard')).DashboardLayout }), children: [
-              { index: true, lazy: async () => ({ Component: (await import('../dashboard/Dashboard')).DashboardOverview }) },
+              { index: true, lazy: async () => ({ Component: (await import('../dashboard/CustomerHome')).CustomerHome }) },
               { path: 'wallets', lazy: async () => ({ Component: (await import('../dashboard/Dashboard')).DashboardWallets }) },
               { path: 'wallets/:id', lazy: async () => ({ Component: (await import('../dashboard/Dashboard')).DashboardWalletDetails }) },
-              { path: 'profile', lazy: async () => ({ Component: (await import('../dashboard/ProfileEditor')).PersonalEditorPage }) },
-              { path: 'recovery', lazy: async () => ({ Component: (await import('../dashboard/ProfileEditor')).RecoveryEditorPage }) },
+              { path: 'profile', lazy: async () => ({ Component: (await import('../dashboard/CustomerHome')).CustomerHome }) },
+              { path: 'profile/:panel', lazy: async () => ({ Component: (await import('../dashboard/ProfileEditor')).PersonalEditorPage }) },
+              { path: 'recovery', lazy: async () => ({ Component: (await import('../dashboard/CustomerHome')).RecoveryHome }) },
+              { path: 'recovery/:panel', lazy: async () => ({ Component: (await import('../dashboard/ProfileEditor')).RecoveryEditorPage }) },
               { path: 'preview', lazy: async () => ({ Component: (await import('../dashboard/ProfilePreview')).ProfilePreviewPage }) },
               { path: 'settings', lazy: async () => ({ Component: (await import('../dashboard/Dashboard')).DashboardSettings }) },
             ] },

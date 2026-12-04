@@ -1,4 +1,4 @@
-import type { Platform } from '../../../shared/profile';
+import type { PersonalProfile, Platform, RecoveryProfile } from '../../../shared/profile';
 import type { WalletMode } from '../../../shared/wallets';
 
 import type { Channel, Delivery, OrderContact, OrderCounts } from '../../../shared/orders';
@@ -28,7 +28,9 @@ export interface UserDocument {
   whatsapp: string;
   publicEmail: string;
   website?: string;
-  socialLinks: { platform?: Platform; label: string; url: string }[];
+  socialLinks: { platform?: Platform; label: string; url: string; visible?: boolean }[];
+  hiddenPersonalContacts?: PersonalProfile['hiddenPersonalContacts'];
+  hiddenRecoveryContacts?: RecoveryProfile['hiddenRecoveryContacts'];
   personalVersion?: number;
   recoveryVersion?: number;
   recoveryName: string;

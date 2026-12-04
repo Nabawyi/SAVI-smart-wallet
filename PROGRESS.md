@@ -325,3 +325,11 @@ Physical camera and location handling, real phone and WhatsApp handoff, screen r
 Commit `9a911d0` was pushed to `main` and deployed through `wrangler.savi-dev.jsonc`. Cloudflare confirmed version `fc40393e-6fb8-45b8-a850-4fe7cc9b8bfa` serves 100% of savi-dev traffic. The preceding version, `79811418-ef76-4606-b6c7-994de41d20a6`, is the rollback reference. [SAVI development site](https://savi-dev.savi-smart-platform.workers.dev/)
 
 The served asset names matched the tested build. Live checks passed health, enforced CSP, password sign-in with the configured normal test account, signed-out profile denial and ordinary-account administrator denial. At 390 CSS pixels, the hosted browser exercised Recovery, Preview, the same QR URL, Mark as found, the location draft, browser Back and Arabic RTL using synthetic wallet responses. The browser intercepted all application writes. The Firebase emulator suite exercised actual Worker and Firestore persistence with disposable records.
+
+## Approved customer and finder redesign · December 4, 2026
+
+My Profile, Recovery, Preview, and the two activated QR layouts now use the approved light SAVI design. A shared three-link navigation adapts to mobile and desktop. Profile and recovery editing use focused routes. Preview renders the selected wallet’s anonymous card response with the same components as the QR page. The recovery shortcut previews the current public page until Lost Mode is active.
+
+The social editor supports adding, testing, editing, ordering, hiding, and removing links. Facebook and LinkedIn accept profile usernames or full URLs. WhatsApp accepts a phone number or `wa.me` URL. Custom links accept HTTPS URLs. Links are saved destinations. The Worker applies the contact and link visibility preferences before returning public data. Previously published records retain their existing visibility preferences until edited. The public card URLs, mode transactions, ownership, and account flow are preserved. [Profile and mode API](docs/phase-3-api.md#phase-6-customer-profile-contracts)
+
+Location sharing was removed after reviewing the existing flow and its device-test coverage. Browser geolocation is disabled on served pages. Visitors use the enabled phone and WhatsApp actions to arrange a return. The labeled demonstration routes show empty layouts without fictional profile or contact records.

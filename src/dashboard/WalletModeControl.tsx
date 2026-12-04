@@ -1,18 +1,19 @@
-﻿import { ShieldAlert, ShieldCheck } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import type { ProfileView } from '../../shared/profile';
 import type { OwnedWallet, WalletMode } from '../../shared/wallets';
 import { ApiClientError, myProfile, myWallet, updateWalletMode } from '../auth/apiClient';
+import { WalletStatus } from './CustomerSections';
 
 type Change = { mode: WalletMode; publish: boolean; reviewed?: ProfileView };
 
-export function WalletModeControl({ wallet, onChange, profile, unsaved = false }: {
+export function WalletModeControl({ wallet, onChange, profile, unsaved = false, visibilityOnly = false }: {
   wallet: OwnedWallet;
   onChange: (wallet: OwnedWallet) => void;
   profile?: ProfileView;
   unsaved?: boolean;
+  visibilityOnly?: boolean;
 }) {
   const { t } = useTranslation();
   const [pending, setPending] = useState(false);
@@ -50,7 +51,8 @@ export function WalletModeControl({ wallet, onChange, profile, unsaved = false }
 
   const lost = wallet.mode === 'lost';
   const nextMode = lost ? 'personal' : 'lost';
-  const recoveryPath = '/dashboard/recovery?wallet=' + wallet.publicId;
+  const query = '?wallet=' + wallet.publicId;
+  const recoveryContactPath = '/dashboard/recovery/contact' + query;
   function begin(mode: WalletMode, publish = true) {
     setFeedback(undefined);
     if (mode !== 'lost' || !publish) {
@@ -78,19 +80,16 @@ export function WalletModeControl({ wallet, onChange, profile, unsaved = false }
     });
   }
 
-  const StatusIcon = lost && wallet.isEnabled ? ShieldAlert : ShieldCheck;
   return <div className="customer-mode-control" aria-busy={pending}>
-    <div className="wallet-status" data-lost={lost && wallet.isEnabled}>
-      <StatusIcon size={18} aria-hidden="true" />
-      <strong>{t(!wallet.isEnabled ? 'wallets.disabled' : lost ? 'publicModes.lostActive' : 'publicModes.protected')}</strong>
-      <p>{t(!wallet.isEnabled ? 'publicModes.modeDisabled' : wallet.profilePublished ? 'publicModes.detailsPublic' : 'publicModes.detailsHidden')}</p>
-    </div>
+    {!visibilityOnly && <WalletStatus wallet={wallet} />}
     {wallet.isEnabled && <>
       {change ? <div className="mode-confirmation">
         <p>{t(!change.publish ? 'publicModes.hideExplanation' : change.mode === 'lost' ? 'publicModes.lostDisclosure' : 'publicModes.personalDisclosure')}</p>
         {change.reviewed && <dl className="wallet-facts">
-          <dt>{t('dashboard.fields.recoveryPhone')}</dt><dd><bdi>{change.reviewed.recovery.recoveryPhone || t('publicModes.notConfigured')}</bdi></dd>
-          <dt>{t('dashboard.fields.recoveryWhatsapp')}</dt><dd><bdi>{change.reviewed.recovery.recoveryWhatsapp || t('publicModes.notConfigured')}</bdi></dd>
+          <dt>{t('dashboard.fields.recoveryPhone')}</dt><dd><bdi>{(!change.reviewed.recovery.hiddenRecoveryContacts?.includes('recoveryPhone')
+            && change.reviewed.recovery.recoveryPhone) || t('publicModes.notConfigured')}</bdi></dd>
+          <dt>{t('dashboard.fields.recoveryWhatsapp')}</dt><dd><bdi>{(!change.reviewed.recovery.hiddenRecoveryContacts?.includes('recoveryWhatsapp')
+            && change.reviewed.recovery.recoveryWhatsapp) || t('publicModes.notConfigured')}</bdi></dd>
         </dl>}
         <div className="customer-actions">
           <button ref={confirm} type="button" className="button button-primary" disabled={pending || (unsaved && change.publish)}
@@ -101,17 +100,16 @@ export function WalletModeControl({ wallet, onChange, profile, unsaved = false }
           }}>{t('publicModes.cancel')}</button>
         </div>
       </div> : <div className="customer-actions">
-        <button ref={primary} type="button" className="button button-primary" disabled={pending || unsaved}
-          onClick={() => begin(nextMode)}>{t(lost ? 'publicModes.switchPersonal' : 'publicModes.switchLost')}</button>
-        {wallet.profilePublished ? <button type="button" className="text-link" disabled={pending}
-          onClick={() => begin(wallet.mode, false)}>{t('publicModes.hideProfile')}</button> :
-          <Link className="text-link" to={lost ? recoveryPath + '#profile-settings' : '/dashboard/profile?wallet=' + wallet.publicId}>
-            {t('publicModes.publishProfile')}</Link>}
+        {!visibilityOnly && <button ref={primary} type="button" className="button button-primary full-width" disabled={pending || unsaved}
+          onClick={() => begin(nextMode)}>{t(lost ? 'publicModes.switchPersonal' : 'publicModes.switchLost')}</button>}
+        {wallet.profilePublished ? <button ref={visibilityOnly ? primary : undefined} type="button" className="text-link" disabled={pending || (visibilityOnly && unsaved)}
+          onClick={() => begin(wallet.mode, false)}>{t('publicModes.hideProfile')}</button> : !visibilityOnly &&
+          <Link className="text-link" to={lost ? recoveryContactPath : '/dashboard/profile/visibility' + query}>{t('publicModes.publishProfile')}</Link>}
       </div>}
       {unsaved && <p className="small-copy">{t('publicModes.saveBeforeMode')}</p>}
-      {profile && !lost && !profile.readiness.recovery && !feedback && <p className="small-copy">{t('publicModes.noRecoveryWarning')}</p>}
+      {!visibilityOnly && profile && !lost && !profile.readiness.recovery && !feedback && <p className="small-copy">{t('publicModes.noRecoveryWarning')}</p>}
     </>}
-    {feedback === 'noRecoveryWarning' && <Link className="text-link" to={recoveryPath + '#profile-settings'}>{t('publicModes.editRecovery')}</Link>}
+    {feedback === 'noRecoveryWarning' && <Link className="text-link" to={recoveryContactPath}>{t('publicModes.editRecovery')}</Link>}
     {feedback && <p className="notice" role={feedback === 'saved' ? 'status' : 'alert'}>{t(`publicModes.${feedback}`)}</p>}
   </div>;
 }

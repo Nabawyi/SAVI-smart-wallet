@@ -1,6 +1,18 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ApiClientError } from '../auth/apiClient';
+import { useSearchParams } from 'react-router';
+import { ApiClientError, myProfile } from '../auth/apiClient';
+import { firstWalletPage } from './WalletPicker';
+
+export function useCustomerProfile() {
+  const [params] = useSearchParams();
+  const target = params.get('wallet');
+  const load = useCallback(async (signal: AbortSignal) => {
+    const [profile, page] = await Promise.all([myProfile(signal), firstWalletPage(signal, target)]);
+    return { ...profile, page };
+  }, [target]);
+  return useDashboardResource(load);
+}
 
 export function useDashboardResource<T>(load: (signal: AbortSignal) => Promise<T>) {
   const [attempt, setAttempt] = useState(0);

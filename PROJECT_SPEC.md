@@ -1106,3 +1106,9 @@ The local Worker adds authoritative Firebase account checks and a public card ra
 ## Approved local MVP extension · Order linking and activation delivery
 
 The administrator can record an external purchase reference, private purchaser contact and manual delivery state, link multiple generated wallets after QR preview, issue one PIN per eligible delivered wallet, prepare bilingual external drafts and explicitly confirm sending. Reuse the original permanent QR, verified-account activation, wallet-bound verifier, rate limits and authoritative owner. Recovering a cancelled or returned unactivated wallet requires explicit physical custody confirmation and atomic withdrawal of its PIN. Activated returns go to support. Customer profiles and storefront operation remain independent. Scope and founder workflow are defined in the [administrator guide](docs/admin-order-activation-workflow.md).
+
+## Approved customer and finder design update
+
+My Profile, Recovery, Preview, and both activated QR modes use the original SAVI mark, established English and Arabic typography, black and white primary actions, light gray backgrounds, and selective warm beige. The authenticated navigation contains Profile, Recovery, and Preview. Account management and recovery editing open focused screens. Preview reads the selected wallet’s current anonymous card response.
+
+Owners can hide individual contact methods and social links within an explicitly published mode. Social links use normalized destinations and do not require platform authentication. Location sharing is outside this release. The permanent QR paths, owner authentication, and operations workflows continue through the existing platform.

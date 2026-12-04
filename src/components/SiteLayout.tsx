@@ -1,4 +1,4 @@
-import { ChevronDown, Globe2 } from 'lucide-react';
+import { ChevronDown, Globe2, Settings } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, Outlet, ScrollRestoration, useLocation } from 'react-router';
@@ -94,15 +94,18 @@ export function SiteLayout() {
   return (
     <div className={`site${finderRoute ? ' finder-site' : customerRoute ? ' customer-site' : ''}`}>
       <a href="#main-content" className="skip-link">{t('common.skip')}</a>
-      {(finderRoute || customerRoute) ? <header className="workspace-header"><div className="shell header-row">
-        <BrandLink /><LanguageSwitcher />
-      </div></header> : !adminRoute && <SiteHeader />}
+      {customerRoute ? <header className="workspace-header"><div className="shell header-row">
+        <Link to="/dashboard/profile" className="brand" aria-label={t('ux.profile')}><img src={logo} alt="SAVI" width="480" height="75" /></Link>
+        <div className="header-actions"><LanguageSwitcher />
+          <Link className="button button-outline customer-settings-button" to="/dashboard/settings" aria-label={t('ux.settings')}>
+            <Settings size={20} aria-hidden="true" />
+          </Link>
+        </div>
+      </div></header> : finderRoute ? <div className="shell finder-language"><LanguageSwitcher /></div> : !adminRoute && <SiteHeader />}
       <main id="main-content" ref={content} tabIndex={-1}>
         <Outlet />
       </main>
-      {finderRoute ? <footer className="shell finder-footer">
-        <Link to="/support">{t('common.support')}</Link><Link to="/privacy">{t('common.privacy')}</Link>
-      </footer> : !adminRoute && !customerRoute && <SiteFooter />}
+      {!finderRoute && !adminRoute && !customerRoute && <SiteFooter />}
       <ScrollRestoration />
     </div>
   );

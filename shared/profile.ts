@@ -1,9 +1,11 @@
 import parsePhoneNumber, { type CountryCode } from 'libphonenumber-js/max';
 import type { OwnedWallet } from './wallets';
 
-export const platforms = ['facebook', 'instagram', 'linkedin', 'tiktok', 'snapchat', 'x', 'telegram', 'youtube', 'custom'] as const;
+export const platforms = ['facebook', 'instagram', 'linkedin', 'tiktok', 'snapchat', 'x', 'telegram', 'whatsapp', 'youtube', 'custom'] as const;
 export type Platform = (typeof platforms)[number];
-export type SocialLink = { platform: Platform; label: string; url: string };
+export type SocialLink = { platform: Platform; label: string; url: string; visible?: boolean };
+export const personalContactFields = ['phone', 'whatsapp', 'publicEmail', 'website'] as const;
+export const recoveryContactFields = ['recoveryPhone', 'recoveryWhatsapp'] as const;
 export type PersonalProfile = {
   fullName: string;
   professionalTitle: string;
@@ -13,8 +15,14 @@ export type PersonalProfile = {
   publicEmail: string;
   website: string;
   socialLinks: SocialLink[];
+  hiddenPersonalContacts?: (typeof personalContactFields)[number][];
 };
-export type RecoveryProfile = { recoveryPhone: string; recoveryWhatsapp: string; rewardMessage: string };
+export type RecoveryProfile = {
+  recoveryPhone: string;
+  recoveryWhatsapp: string;
+  rewardMessage: string;
+  hiddenRecoveryContacts?: (typeof recoveryContactFields)[number][];
+};
 export type ProfileSections = { personal: PersonalProfile; recovery: RecoveryProfile };
 export type ProfileSection = keyof ProfileSections;
 export type ProfileView = ProfileSections & {
@@ -37,7 +45,7 @@ export const profileLimits = {
 } as const;
 
 const unsafeText = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/u;
-const hostedPlatforms: Record<Exclude<Platform, 'custom'>, readonly string[]> = {
+const hostedPlatforms: Record<Exclude<Platform, 'custom' | 'whatsapp'>, readonly string[]> = {
   facebook: ['facebook.com', 'm.facebook.com'],
   instagram: ['instagram.com'],
   linkedin: ['linkedin.com'],
@@ -93,9 +101,15 @@ export function normalizeProfileUrl(value: unknown): string | null {
 export function normalizeSocialUrl(value: unknown, platform: Platform, legacy = false): string | null {
   const text = normalizeProfileText(value, profileLimits.url);
   if (!text) return text;
-  const prefixes = { instagram: '', tiktok: '@', snapchat: 'add/', x: '', telegram: '', youtube: '@' };
-  const prefix = platform === 'facebook' || platform === 'linkedin' ? (legacy ? (platform === 'linkedin' ? 'in/' : '') : undefined)
-    : platform === 'custom' ? undefined : prefixes[platform];
+  if (platform === 'whatsapp') {
+    const href = normalizeProfileUrl(text);
+    const url = href && new URL(href);
+    if (url && (url.hostname !== 'wa.me' || url.port || !/^\/\d{4,15}\/?$/.test(url.pathname))) return null;
+    const phone = normalizeProfilePhone(url ? '+' + url.pathname.replaceAll('/', '') : text);
+    return phone ? 'https://wa.me/' + phone.slice(1) : null;
+  }
+  const prefixes = { facebook: '', instagram: '', linkedin: 'in/', tiktok: '@', snapchat: 'add/', x: '', telegram: '', youtube: '@' };
+  const prefix = platform === 'custom' ? undefined : prefixes[platform];
   const username = text.replace(/^@/, '');
   const usernameRule = platform === 'telegram' ? /^[a-zA-Z][a-zA-Z0-9_]{4,31}$/ : /^[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,63}$/;
   const dest = platform !== 'custom' && prefix !== undefined && usernameRule.test(username) && !username.includes('..')
@@ -133,8 +147,9 @@ export function addedDuplicateSocialLinks(next: SocialLink[], existing: SocialLi
 
 export function profileReadiness(personal: PersonalProfile, recovery: RecoveryProfile): ProfileView['readiness'] {
   return {
-    personal: Boolean(personal.fullName && (personal.phone || personal.whatsapp || personal.publicEmail || personal.website || personal.socialLinks.length)),
-    recovery: Boolean(recovery.recoveryPhone || recovery.recoveryWhatsapp),
+    personal: Boolean(personal.fullName && (personalContactFields.some((field) => personal[field] && !personal.hiddenPersonalContacts?.includes(field))
+      || personal.socialLinks.some(({ visible }) => visible !== false))),
+    recovery: recoveryContactFields.some((field) => recovery[field] && !recovery.hiddenRecoveryContacts?.includes(field)),
   };
 }
 

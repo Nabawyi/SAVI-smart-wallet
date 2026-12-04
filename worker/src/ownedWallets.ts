@@ -1,5 +1,5 @@
 import { walletIdPattern } from '../../shared/wallets';
-import { normalizeProfilePhone } from '../../shared/profile';
+import { normalizeProfilePhone, recoveryContactFields } from '../../shared/profile';
 import type { OwnedWallet, OwnedWalletPage } from '../../shared/wallets';
 import type { Firestore } from './firebase/client';
 import type { WalletDocument } from './firebase/models';
@@ -42,8 +42,11 @@ export async function setOwnedWalletMode(db: Firestore, identity: Identity, id: 
     if (publishedMode === null && mode !== current.mode) return invalid();
     if (recoveryVersion !== undefined) {
       const profile = await read('users', identity.uid);
-      if ((profile?.recoveryVersion ?? 0) !== recoveryVersion
-        || (!normalizeProfilePhone(profile?.recoveryPhone) && !normalizeProfilePhone(profile?.recoveryWhatsapp))) throw new ApiError('CONFLICT');
+      const hidden = profile?.hiddenRecoveryContacts;
+      const validVisibility = hidden === undefined || (Array.isArray(hidden) && hidden.length <= recoveryContactFields.length
+        && hidden.every((field) => recoveryContactFields.includes(field)));
+      const hasContact = validVisibility && recoveryContactFields.some((field) => !hidden?.includes(field) && normalizeProfilePhone(profile?.[field]));
+      if ((profile?.recoveryVersion ?? 0) !== recoveryVersion || !hasContact) throw new ApiError('CONFLICT');
     }
     if (current.mode === mode && current.profilePublished === (publishedMode !== null)) return { writes: [], result: current };
     if (current.modeVersion === Number.MAX_SAFE_INTEGER) throw new ApiError('CONFLICT');

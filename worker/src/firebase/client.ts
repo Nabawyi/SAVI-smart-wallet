@@ -36,7 +36,7 @@ type RestError = { error?: { status?: string } };
 
 const fields = {
   users: ['uid', 'accountEmail', 'fullName', 'professionalTitle', 'bio', 'phone', 'whatsapp', 'publicEmail', 'website', 'socialLinks', 'personalVersion', 'recoveryVersion',
-    'recoveryName', 'recoveryPhone', 'recoveryWhatsapp', 'rewardEnabled', 'rewardMessage', 'preferredLanguage', 'createdAt', 'updatedAt'],
+    'recoveryName', 'recoveryPhone', 'recoveryWhatsapp', 'hiddenPersonalContacts', 'hiddenRecoveryContacts', 'rewardEnabled', 'rewardMessage', 'preferredLanguage', 'createdAt', 'updatedAt'],
   wallets: ['publicId', 'ownerUid', 'lifecycleStatus', 'isEnabled', 'mode', 'publishedMode', 'modeVersion',
     'batchId', 'batchLabel', 'pinStatus', 'pinVersion', 'orderId', 'sentVersion', 'sentBy', 'sentChannel', 'sentAt', 'createdAt', 'activatedAt', 'updatedAt'],
   activationSecrets: ['pinVerifier', 'consumed', 'generatedAt', 'consumedAt', 'failedAttempts', 'lockedUntil'],
@@ -136,8 +136,8 @@ export function createFirestore(project: string, accessToken: (invalidToken?: st
   async function readPublicProfile(uid: string, section: ProfileSection) {
     reference(root, 'users', uid);
     const paths = section === 'personal'
-      ? ['uid', 'fullName', 'professionalTitle', 'bio', 'phone', 'whatsapp', 'publicEmail', 'website', 'socialLinks']
-      : ['uid', 'recoveryPhone', 'recoveryWhatsapp', 'rewardMessage'];
+      ? ['uid', 'fullName', 'professionalTitle', 'bio', 'phone', 'whatsapp', 'publicEmail', 'website', 'socialLinks', 'hiddenPersonalContacts']
+      : ['uid', 'recoveryPhone', 'recoveryWhatsapp', 'rewardMessage', 'hiddenRecoveryContacts'];
     const search = new URLSearchParams(paths.map((field) => ['mask.fieldPaths', field]));
     const doc = await call<Document>(`/users/${encodeURIComponent(uid)}?${search}`, undefined, true);
     return doc ? decodeFields(doc.fields) : null;

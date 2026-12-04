@@ -5,7 +5,7 @@ import type { Platform } from '../../shared/profile';
 const marks = { facebook: faFacebook, instagram: faInstagram, linkedin: faLinkedin, snapchat: faSnapchat,
   telegram: faTelegram, whatsapp: faWhatsapp, x: faXTwitter, youtube: faYoutube };
 
-export function BrandIcon({ platform }: { platform: Platform | 'whatsapp' }) {
+export function BrandIcon({ platform }: { platform: Platform }) {
   if (platform === 'custom') return <Globe2 size={20} aria-hidden="true" />;
   if (platform === 'tiktok') return <Video size={20} aria-hidden="true" />;
   const [width, height, , , paths] = marks[platform].icon;

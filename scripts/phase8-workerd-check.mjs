@@ -36,7 +36,7 @@ try {
   const html=await page.text();
   const meta=headers(page);
   if(meta.status!==200 || !html.includes('name="robots" content="noindex, nofollow"') || meta.cache!=='no-store'
-    || meta.robots!=='noindex, nofollow' || meta.referrer!=='no-referrer' || !meta.permissions?.includes('geolocation=(self)')) {
+    || meta.robots!=='noindex, nofollow' || meta.referrer!=='no-referrer' || !meta.permissions?.includes('geolocation=()')) {
     console.log(JSON.stringify({robotsMeta:html.includes('name="robots" content="noindex, nofollow"'),...meta}));
     throw Error('Unexpected workerd public HTML protections');
   }
@@ -82,15 +82,9 @@ try {
     }
     card={state:'activated',mode:'lost',profile:{recoveryWhatsapp:'+12025550103'}};
     await tab.reload();
-    const share=tab.getByRole('button',{name:ar.card.shareLocation});
-    await share.click();
-    await tab.evaluate(()=>Object.defineProperty(navigator,'geolocation',{configurable:true,
-      value:{getCurrentPosition:(_,fail)=>fail({code:1})}}));
-    await tab.getByRole('button',{name:ar.publicModes.useLocation}).click();
-    await tab.getByText(ar.publicModes.locationDenied,{exact:true}).waitFor();
-    if(!await tab.getByRole('link',{name:ar.dashboard.message,exact:true}).isVisible()) throw Error('Missing contact fallback');
-    await tab.getByRole('button',{name:ar.publicModes.cancelLocation}).click();
-    if(!await share.evaluate(el=>el===document.activeElement))throw Error('Lost keyboard focus');
+    await tab.getByRole('heading',{name:ar.publicModes.foundHeading}).waitFor();
+    if (!await tab.getByRole('link',{name:ar.dashboard.message,exact:true}).isVisible()) throw Error('Missing WhatsApp contact');
+    if (await tab.getByRole('button',{name:/موقع/}).count()) throw Error('Unexpected location action');
     await tab.route('**/fixture-export.mjs', route=>route.fulfill({
       contentType:'text/javascript', body:Buffer.from(exportHarness.outputFiles[0].contents),
     }));

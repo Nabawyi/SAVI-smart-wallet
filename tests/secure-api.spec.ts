@@ -323,6 +323,10 @@ test('Egyptian mobile formats and international numbers normalize consistently',
     expect(normalizeProfilePhone(value)).toBeNull();
   }
   expect(normalizeSocialUrl('@example', 'tiktok')).toBe('https://tiktok.com/@example');
+  expect(normalizeSocialUrl('@fixture', 'facebook')).toBe('https://facebook.com/fixture');
+  expect(normalizeSocialUrl('fixture', 'linkedin')).toBe('https://linkedin.com/in/fixture');
+  expect(normalizeSocialUrl('https://wa.me/12025550104?text=example', 'whatsapp')).toBe('https://wa.me/12025550104');
+  expect(normalizeSocialUrl('https://wa.me.example.test/12025550104', 'whatsapp')).toBeNull();
   expect(normalizeSocialUrl('https://example.test/person', 'x')).toBeNull();
   expect(normalizeSocialUrl('javascript:example', 'x')).toBeNull();
 });

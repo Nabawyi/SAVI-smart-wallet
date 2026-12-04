@@ -42,6 +42,7 @@ export function useWalletPicker(first: PickerPage, autoFirst = false, mode?: Wal
     selectForNavigation(selectedId);
   }, [selectedId, selectForNavigation]);
   return { wallets, pinned, selected, choice, setChoice, cursor, failed, loading: !!page,
+    hasChoices: wallets.length > 1 || Boolean(pinned || cursor),
     more() { setFailed(false); setPage(cursor); },
     update(updated: OwnedWallet) {
       if (linked?.publicId === updated.publicId) setLinked(updated);
@@ -61,7 +62,7 @@ export async function firstWalletPage(signal: AbortSignal, target?: string | nul
 export function WalletPicker({ picker }: { picker: ReturnType<typeof useWalletPicker> }) {
   const { t } = useTranslation();
   return <div className="wallet-picker">
-    {picker.wallets.length === 1 && !picker.cursor ? <strong>{t('ux.walletNumber', { number: 1 })}</strong> :
+    {!picker.hasChoices && picker.wallets.length === 1 ? <strong>{t('ux.walletNumber', { number: 1 })}</strong> :
       <label className="field">{t('ux.wallet')}
         <select value={picker.choice} onChange={(e) => picker.setChoice(e.target.value)}>
           <option value="">{t('ux.choose')}</option>

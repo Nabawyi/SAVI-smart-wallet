@@ -40,9 +40,16 @@ export async function publicCard(db: Pick<Firestore, 'read' | 'readPublicProfile
   if (!wallet.ownerUid || wallet.mode !== mode || wallet.publishedMode !== mode) return success(fallback);
   const doc = await db.readPublicProfile(wallet.ownerUid, mode === 'lost' ? 'recovery' : 'personal');
   if (!doc || doc.uid !== wallet.ownerUid) return success(fallback);
-  return success(mode === 'lost'
-    ? { state: 'activated', mode, profile: omitEmptyFields(parseRecovery(doc, true)) }
-    : { state: 'activated', mode, profile: omitEmptyFields(parsePersonal(doc, true)) });
+  if (mode === 'lost') {
+    const { hiddenRecoveryContacts, ...profile } = parseRecovery(doc, true);
+    for (const field of hiddenRecoveryContacts ?? []) profile[field] = '';
+    return success({ state: 'activated', mode, profile: omitEmptyFields(profile) });
+  }
+  const { hiddenPersonalContacts, ...profile } = parsePersonal(doc, true);
+  for (const field of hiddenPersonalContacts ?? []) profile[field] = '';
+  profile.socialLinks = profile.socialLinks.flatMap(({ visible, platform, label, url }) =>
+    visible === false ? [] : [{ platform, label, url }]);
+  return success({ state: 'activated', mode, profile: omitEmptyFields(profile) });
 }
 
 export async function walletStats(db: Firestore): Promise<WalletStats> {
