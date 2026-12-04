@@ -319,3 +319,9 @@ The social editor opens the selected platform’s input, supports Telegram and u
 TypeScript, both Vite builds, 32 browser and Worker tests, 26 Firebase emulator tests, and the Wrangler dry run passed. The compiled Worker passed ten route checks. The built routes, CSP and local QR exports passed in Brave, Edge, Chrome, Firefox and WebKit. The private-artifact scan found zero matches across 149 files. Browser checks covered 320, 375, 390, 430, 768, 1024 and 1440 CSS pixels, including English LTR and Arabic RTL. Synthetic-fixture screenshots of the new flow are in `test-results/ux/customer-*.png`.
 
 Physical camera and location handling, real phone and WhatsApp handoff, screen readers and hosted Google and email-link completion still need field acceptance. The production readiness decision remains NO-GO.
+
+### Development deployment · December 4, 2026
+
+Commit `9a911d0` was pushed to `main` and deployed through `wrangler.savi-dev.jsonc`. Cloudflare confirmed version `fc40393e-6fb8-45b8-a850-4fe7cc9b8bfa` serves 100% of savi-dev traffic. The preceding version, `79811418-ef76-4606-b6c7-994de41d20a6`, is the rollback reference. [SAVI development site](https://savi-dev.savi-smart-platform.workers.dev/)
+
+The served asset names matched the tested build. Live checks passed health, enforced CSP, password sign-in with the configured normal test account, signed-out profile denial and ordinary-account administrator denial. At 390 CSS pixels, the hosted browser exercised Recovery, Preview, the same QR URL, Mark as found, the location draft, browser Back and Arabic RTL using synthetic wallet responses. The browser intercepted all application writes. The Firebase emulator suite exercised actual Worker and Firestore persistence with disposable records.
