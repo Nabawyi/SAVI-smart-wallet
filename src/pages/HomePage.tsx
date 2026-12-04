@@ -1,8 +1,8 @@
 import { CreditCard, KeyRound, Plus, ScanLine, ShieldCheck, UserRound } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
-import photoLarge from '../assets/savi-gift-set-1280.jpg';
-import photoSmall from '../assets/savi-gift-set-640.jpg';
+import photoLarge from '../assets/savi-connected-profile-1280.webp';
+import photoSmall from '../assets/savi-connected-profile-640.webp';
 import { usePageTitle } from '../components/PagePanel';
 import { demoCards } from '../config/site';
 
@@ -50,10 +50,9 @@ export function HomePage() {
             sizes="(min-width: 1280px) 650px, (min-width: 900px) 51vw, calc(100vw - 40px)"
             alt={t('home.photoAlt')}
             width="1280"
-            height="960"
+            height="819"
             fetchPriority="high"
           />
-          <figcaption className="eyebrow">{t('home.photoCaption')}</figcaption>
         </figure>
       </section>
 

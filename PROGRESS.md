@@ -269,3 +269,11 @@ The live smoke passed administrator and customer authorization checks, order cre
 The run used **49/60 application API requests, 291/300 estimated Firestore reads and 67/80 Firestore document mutations**, at concurrency one with two disposable wallets. Cleanup removed 12 disposable documents and two newly created summary shards after subtracting only the test orders' contributions. Follow-up reads verified 15 disposable document paths absent, the temporary Auth account absent, and all four summary counts back at baseline. Founder demonstration records were outside the write set.
 
 Cloudflare GraphQL showed no resource failures in the returned status groups. The successful primary order creation and browser PIN issuance windows reached **11.881 ms** and **10.126 ms** CPU. Per-invocation telemetry returned HTTP 403. Physical iOS and Android cameras and real WhatsApp and email handlers remain unverified. **Production remains NO-GO.** [Live validation and performance](docs/admin-order-activation-workflow.md#december-4-live-validation) · [Production readiness checklist](docs/production-readiness-checklist.md)
+
+### Homepage image update · December 4, 2026
+
+The homepage now uses the supplied Connected Digital Profile with QR Code artwork. Responsive WebP assets preserve its transparency and aspect ratio, with Arabic and English descriptions. TypeScript, both Vite builds, all 32 browser and Worker tests, and the Wrangler dry run passed. Hosted checks confirmed the new image under enforced CSP at 375 CSS pixels in Arabic and 1440 CSS pixels in English.
+
+Version `0a141816-9587-4cc1-b618-8813f4069d4d` serves savi-dev. Version `42e29654-5741-40a5-ad4f-82375ad2dccc` is available for rollback.
+
+The follow-up removed the homepage image border and visible caption. The image retains Arabic and English alternative text. TypeScript, both builds and all 32 browser and Worker tests passed. Hosted checks confirmed the frameless image and absence of a caption in Arabic at 375 CSS pixels and English at 1440 CSS pixels. Version `71ddf6d0-9bbb-429e-a70a-dc5b73e7a490` now serves savi-dev.

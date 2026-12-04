@@ -228,8 +228,7 @@
 .hero-description { max-width: 32rem; margin-block: 1.4rem 1.65rem; color: var(--color-silver); font-size: clamp(1rem, 1.5vw, 1.1875rem); }
 .hero-actions { display: flex; flex-wrap: wrap; gap: .7rem; }
 .hero-figure { min-width: 0; }
-.hero-figure img { width: 100%; height: auto; aspect-ratio: 4 / 3; border: 1px solid var(--color-line); object-fit: cover; }
-.hero-figure figcaption { margin-block-start: .85rem; font-size: .75rem; text-align: end; }
+.hero-figure img { width: 100%; height: auto; }
 
 .section-space { padding-block: var(--section-spacing); }
 .section-rule { border-block-start: 1px solid var(--color-line); }
