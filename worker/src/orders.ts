@@ -51,8 +51,10 @@ async function list(db: Firestore, body: unknown) {
   if (state !== '' && !orderStates.some(s => s === state)) return invalid();
   const key = [await searchToken(search), delivery, state].join('|');
   const rows = await db.searchOrders(key, input.cursor === undefined ? undefined : orderId(input.cursor));
-  const orders: OrderRow[] = rows.slice(0, 20).map(({ id, reference, customer, delivery, walletIds }) =>
-    ({ id, reference, customer, delivery, walletCount: walletIds.length }));
+  const orders: OrderRow[] = rows.slice(0, 20).map(({ id, reference, customer, phone, delivery, walletIds, updatedAt, filterKeys }) => ({
+    id, reference, customer, phone, delivery, updatedAt, walletCount: walletIds.length,
+    states: orderStates.filter(state => filterKeys.includes(`||${state}`)),
+  }));
   return { orders, nextCursor: rows.length > 20 ? orders[19]!.id : null };
 }
 

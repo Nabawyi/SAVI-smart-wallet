@@ -1,37 +1,79 @@
 import { useEffect, useRef, useState } from 'react';
+import { ArrowUpRight, Grid2X2, KeyRound, Link2, Package, Plus, QrCode, ShieldCheck } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import { Link, useParams } from 'react-router';
+import { Link, useLocation, useParams } from 'react-router';
 import type { AdminWallet, WalletPage, WalletStats } from '../../shared/wallets';
+import type { OrderCounts } from '../../shared/orders';
 import { walletIdPattern } from '../../shared/wallets';
 import { adminRequest, ApiClientError } from '../auth/apiClient';
 import { cardUrl, qrEnvironment, walletLookup } from '../config/qr';
 import { AdminStatus, CopyButton, Modal, QrPreview, useAdminResource, WalletTable } from './ui';
 
-import { OrdersSummary } from './OrdersSummary';
-const metrics: (keyof WalletStats)[] = ['total', 'activated', 'unactivated', 'personal', 'lost', 'disabled', 'pinsIssued'];
+const moreMetrics = ['unactivated', 'personal', 'lost', 'disabled', 'pinsIssued'] as const;
 
 export function AdminOverviewPage() {
   const { t, i18n } = useTranslation();
   const stats = useAdminResource<WalletStats>('/api/admin/stats');
+  const orders = useAdminResource<OrderCounts>('/api/admin/orders/summary');
   const recent = useAdminResource<WalletPage>('/api/admin/wallets?limit=5');
   const format = new Intl.NumberFormat(i18n.resolvedLanguage);
+  const metrics = [
+    { label: 'admin.metrics.total', count: stats.data?.total, icon: Grid2X2, to: '/admin/wallets' },
+    { label: 'admin.metrics.activated', count: stats.data?.activated, icon: ShieldCheck, to: '/admin/wallets?view=activated' },
+    { label: 'orders.counts.awaitingDelivery', count: orders.data?.awaitingDelivery, icon: Package, to: '/admin/activation?state=awaitingDelivery' },
+    { label: 'orders.counts.awaitingPin', count: orders.data?.awaitingPin, icon: KeyRound, to: '/admin/activation?state=awaitingPin' },
+  ] as const;
   return <>
-    <div className="admin-page-heading">
-      <h1>{t('admin.overview')}</h1>
-      <Link to="/admin/generate" className="button button-primary">{t('admin.generate')}</Link>
+    <div className="admin-page-heading"><h1>{t('admin.overview')}</h1></div>
+    <div className="admin-metrics">
+      {metrics.map(({ label, count, icon: Icon, to }) => <Link to={to} className="admin-panel admin-metric" key={label}>
+        <Icon size={20} aria-hidden="true" />
+        <h2>{t(label)}</h2>
+        <strong>{count === undefined ? '—' : format.format(count)}</strong>
+      </Link>)}
     </div>
-    <OrdersSummary />
-    {stats.data ? <div className="admin-metrics">
-      {metrics.map((metric) => <article className="admin-panel admin-metric" key={metric}>
-        <h2>{t(`admin.metrics.${metric}`)}</h2>
-        <strong>{format.format(metric === 'personal' ? stats.data!.personal ?? Math.max(0, stats.data!.total - stats.data!.lost) : stats.data![metric])}</strong>
-        <p>{t(`admin.metricDefinitions.${metric}`)}</p>
-      </article>)}
-    </div> : <AdminStatus error={stats.error} retry={stats.refresh} />}
-    <section className="admin-panel">
-      <h2>{t('admin.recent')}</h2>
+    {stats.error && <AdminStatus error={stats.error} retry={stats.refresh} />}
+    {orders.error && <AdminStatus error={orders.error} retry={orders.refresh} />}
+    {!stats.data && !orders.data && !stats.error && !orders.error && <span className="sr-only" role="status">{t('auth.working')}</span>}
+    <div className="admin-overview-grid">
+      <section className="admin-panel">
+        <h2>{t('admin.attention')}</h2>
+        <div className="admin-queue">
+          {([
+            { key: 'orders.states.awaitingPin', to: '/admin/activation?state=awaitingPin', count: orders.data?.awaitingPin },
+            { key: 'orders.states.issued', to: '/admin/activation?state=issued', count: undefined },
+            { key: 'orders.counts.awaitingDelivery', to: '/admin/activation?state=awaitingDelivery', count: orders.data?.awaitingDelivery },
+            { key: 'admin.metrics.disabled', to: '/admin/wallets?view=disabled', count: stats.data?.disabled },
+          ] as const).map(({ key, to, count }) => <Link key={key} to={to}>
+            <span>{t(key)}</span>
+            {count !== undefined && <strong>{format.format(count)}</strong>}
+            <ArrowUpRight size={16} aria-hidden="true" />
+          </Link>)}
+        </div>
+      </section>
+      <section className="admin-panel">
+        <h2>{t('admin.quickActions')}</h2>
+        <div className="admin-queue">
+          <Link to="/admin/orders?action=new"><Plus size={19} aria-hidden="true" /><span>{t('orders.create')}</span><ArrowUpRight size={16} aria-hidden="true" /></Link>
+          <Link to="/admin/generate"><QrCode size={19} aria-hidden="true" /><span>{t('admin.generate')}</span><ArrowUpRight size={16} aria-hidden="true" /></Link>
+          <Link to="/admin/orders?action=link"><Link2 size={19} aria-hidden="true" /><span>{t('orders.link')}</span><ArrowUpRight size={16} aria-hidden="true" /></Link>
+        </div>
+      </section>
+    </div>
+    <section className="admin-panel admin-list">
+      <h2 className="admin-list-heading">{t('admin.recent')}</h2>
       {recent.data ? <WalletTable wallets={recent.data.wallets} /> : <AdminStatus error={recent.error} retry={recent.refresh} />}
     </section>
+    {stats.data && <details className="admin-panel admin-disclosure">
+      <summary>{t('admin.moreMetrics')}</summary>
+      <dl className="admin-details">{moreMetrics.map(metric => <div key={metric}>
+        <dt>{t(`admin.metrics.${metric}`)}</dt>
+        <dd>{format.format(metric === 'personal' ? stats.data!.personal ?? Math.max(0, stats.data!.total - stats.data!.lost) : stats.data![metric])}</dd>
+      </div>)}</dl>
+      {orders.data && <dl className="admin-details">{(['sent', 'activated'] as const).map(metric => <div key={metric}>
+        <dt>{t(`orders.counts.${metric}`)}</dt><dd>{format.format(orders.data![metric])}</dd>
+      </div>)}</dl>}
+    </details>}
   </>;
 }
 
@@ -45,11 +87,16 @@ const filters = {
 type Filter = '' | keyof typeof filters;
 
 export function AdminWalletsPage() {
+  const { search } = useLocation();
+  return <WalletWorkspace key={search} view={new URLSearchParams(search).get('view')} />;
+}
+
+function WalletWorkspace({ view }: { view: string | null }) {
   const { t } = useTranslation();
   const [search, setSearch] = useState('');
-  const [filter, setFilter] = useState<Filter>('');
-  const [value, setValue] = useState('');
-  const [query, setQuery] = useState('');
+  const [filter, setFilter] = useState<Filter>(view === 'disabled' ? 'isEnabled' : view === 'activated' ? 'lifecycleStatus' : '');
+  const [value, setValue] = useState(view === 'disabled' || view === 'activated' ? view : '');
+  const [query, setQuery] = useState(view === 'disabled' ? 'filter=isEnabled&value=false' : view === 'activated' ? 'filter=lifecycleStatus&value=activated' : '');
   const [invalid, setInvalid] = useState(false);
   const [cursors, setCursors] = useState<string[]>([]);
   const params = new URLSearchParams(query);
@@ -102,7 +149,7 @@ export function AdminWalletsPage() {
       </form>
       {invalid && <p role="alert">{t('admin.invalidLookup')}</p>}
     </section>
-    <section className="admin-panel">
+    <section className="admin-panel admin-list">
       {wallets.data ? <>
         <WalletTable wallets={wallets.data.wallets} />
         <nav className="admin-actions admin-pagination" aria-label={t('admin.pagination')}>
@@ -111,7 +158,7 @@ export function AdminWalletsPage() {
             if (wallets.data?.nextCursor) setCursors([...cursors, wallets.data.nextCursor]);
           }}>{t('admin.next')}</button>
         </nav>
-      </> : <AdminStatus error={wallets.error} retry={wallets.refresh} />}
+      </> : <div className="admin-list-status"><AdminStatus error={wallets.error} retry={wallets.refresh} /></div>}
     </section>
   </>;
 }

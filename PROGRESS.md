@@ -277,3 +277,23 @@ The homepage now uses the supplied Connected Digital Profile with QR Code artwor
 Version `0a141816-9587-4cc1-b618-8813f4069d4d` serves savi-dev. Version `42e29654-5741-40a5-ad4f-82375ad2dccc` is available for rollback.
 
 The follow-up removed the homepage image border and visible caption. The image retains Arabic and English alternative text. TypeScript, both builds and all 32 browser and Worker tests passed. Hosted checks confirmed the frameless image and absence of a caption in Arabic at 375 CSS pixels and English at 1440 CSS pixels. Version `71ddf6d0-9bbb-429e-a70a-dc5b73e7a490` now serves savi-dev.
+
+## Desktop-first administrator redesign · December 4, 2026
+
+The bilingual SAVI workspace uses a persistent desktop sidebar, compact language and account controls, and responsive lists for mobile order preparation. The overview shows live wallet and order totals, actions for order creation, QR generation and wallet linking, and shortcuts to the operational queues. Its delivered-wallet total covers PINs awaiting issuance. Issued PINs awaiting manual sending confirmation have a dedicated filter because the existing summary does not store that count.
+
+Orders and wallets use compact searchable tables with cursor pagination. Administrators can open the existing order route, edit contacts in a drawer, confirm delivery, preview linked QR codes, and take the action allowed by each wallet’s state. Activation filters the existing order list using its transactional state projection. The admin-only search response now includes phone, last updated date and display states from the bounded order query. This uses the existing index and adds no per-row wallet reads. [Order API](docs/phase-3-api.md#private-order-api)
+
+The QR workspace offers single and multiple wallet generation with an adjacent preview and the existing local PNG, SVG, PDF and ZIP exports. It preserves the retry plan, the permanent card URLs and the production export gate. The order flow still discloses each PIN once, prepares external drafts on request and records a separate manual sending confirmation.
+
+Local acceptance screenshots use disposable Firebase emulator records and live in `test-results/ux/admin-*.png`. They cover Overview, Orders, order detail, Wallets, QR generation, Activation, Arabic RTL and 320 px mobile order preparation. Desktop captures use 1440 × 900 and 1366 × 768. The overview was checked for page overflow at all four requested desktop dimensions.
+
+| Local check | Result |
+| --- | --- |
+| TypeScript, both Vite builds, Wrangler dry run | Passed |
+| Browser and Worker regression suite | 32 passed |
+| Firebase Auth and Firestore emulator | 26 passed. The focused bilingual order journey passed again after the final visual adjustments. |
+| Compiled workerd, enforced CSP and exports | Ten API route checks passed. Built routes and local exports passed in Brave, Edge, Chrome, Firefox and WebKit. |
+| Credential scan | 119 release artifacts scanned, zero configured private matches. |
+
+Physical camera, assistive technology and real WhatsApp and email handlers await field acceptance. The browser exercised a synthetic camera stream and intercepted drafts locally. Development deployment requires separate founder approval.

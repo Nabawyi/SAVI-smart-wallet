@@ -281,16 +281,17 @@ export function createFirestore(project: string, accessToken: (invalidToken?: st
   }
 
   async function searchOrders(key: string, cursor?: string) {
+    const projection = ['id', 'reference', 'customer', 'phone', 'delivery', 'walletIds', 'updatedAt', 'filterKeys'] as const satisfies readonly (keyof OrderDocument)[];
     const rows = await call<{ document?: Document }[]>(':runQuery', { structuredQuery: {
       from: [{ collectionId: 'orders' }],
-      select: { fields: ['id','reference','customer','delivery','walletIds'].map(fieldPath => ({ fieldPath })) },
+      select: { fields: projection.map(fieldPath => ({ fieldPath })) },
       where: { fieldFilter: { field: { fieldPath: 'filterKeys' }, op: 'ARRAY_CONTAINS', value: encodeValue(key) } },
       orderBy: [{ field: { fieldPath: '__name__' }, direction: 'ASCENDING' }],
       ...(cursor && { startAt: { before: false, values: [{ referenceValue: reference(root, 'orders', cursor) }] } }),
       limit: 21,
     } });
     return (rows ?? []).flatMap(({ document }) => document
-      ? [decodeFields(document.fields) as Pick<OrderDocument, 'id'|'reference'|'customer'|'delivery'|'walletIds'>] : []);
+      ? [decodeFields(document.fields) as Pick<OrderDocument, typeof projection[number]>] : []);
   }
 
   async function ownedWalletOverview(uid: string) {

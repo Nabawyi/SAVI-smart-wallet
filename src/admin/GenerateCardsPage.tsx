@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { Layers2, QrCode } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { generationBatchSize, generationChunkSize, walletIdPattern } from '../../shared/wallets';
@@ -38,6 +39,7 @@ export function GenerateCardsPage() {
   const key = `savi:card-generation:${user?.uid}`;
   const [plan, setPlan] = useState(() => restorePlan(key));
   const [quantity, setQuantity] = useState(() => plan?.chunks.reduce((sum, chunk) => sum + chunk.quantity, 0) ?? 1);
+  const [multiple, setMultiple] = useState(() => quantity > 1);
   const [label, setLabel] = useState(() => plan?.batchLabel ?? '');
   const [isRunning, setRunning] = useState(false);
   const [fault, setFault] = useState(false);
@@ -99,24 +101,41 @@ export function GenerateCardsPage() {
       <h1>{t('admin.generate')}</h1>
       <span className="admin-environment">{t(`admin.environment.${environment.key}`)}</span>
     </div>
+    <div className="admin-generator-grid">
     <section className="admin-panel">
-      <form className="admin-filter" onSubmit={(event) => {
+      <form className="admin-order-form" onSubmit={(event) => {
         event.preventDefault();
-        if (!Number.isInteger(quantity) || quantity < 1 || quantity > generationBatchSize || incomplete) return;
-        const chunks = Array.from({ length: Math.ceil(quantity / generationChunkSize) }, (_, index) => ({
-          requestId: randomId(), quantity: Math.min(generationChunkSize, quantity - index * generationChunkSize),
+        const count = multiple ? quantity : 1;
+        if (!Number.isInteger(count) || count < (multiple ? 2 : 1) || count > generationBatchSize || incomplete) return;
+        const chunks = Array.from({ length: Math.ceil(count / generationChunkSize) }, (_, index) => ({
+          requestId: randomId(), quantity: Math.min(generationChunkSize, count - index * generationChunkSize),
         }));
         void generate({ batchId: randomId(), batchLabel: label.trim(), chunks });
       }}>
-        <label className="field"><span>{t('admin.quantity')}</span><input type="number" min={1} max={generationBatchSize} required
+        <fieldset className="admin-generation-choice" disabled={isRunning || incomplete}>
+          <legend>{t('admin.generationMode')}</legend>
+          <label><input type="radio" name="generation-mode" checked={!multiple} onChange={() => setMultiple(false)} />
+            <QrCode size={18} aria-hidden="true" />{t('admin.singleWallet')}</label>
+          <label><input type="radio" name="generation-mode" checked={multiple} onChange={() => { setMultiple(true); setQuantity(value => value > 1 ? value : 2); }} />
+            <Layers2 size={18} aria-hidden="true" />{t('admin.multipleWallets')}</label>
+        </fieldset>
+        {multiple && <label className="field"><span>{t('admin.quantity')}</span><input type="number" min={2} max={generationBatchSize} required
           value={Number.isNaN(quantity) ? '' : quantity} disabled={isRunning || incomplete}
-          onChange={(event) => setQuantity(event.currentTarget.valueAsNumber)} /></label>
+          onChange={(event) => setQuantity(event.currentTarget.valueAsNumber)} /></label>}
         <label className="field"><span>{t('admin.batchLabel')}</span><input maxLength={64} value={label}
           disabled={isRunning || incomplete} onChange={(event) => setLabel(event.currentTarget.value)} /></label>
-        <button className="button button-primary" type="submit" disabled={isRunning || incomplete || !environment.base}>{t('admin.generate')}</button>
+        <div className="admin-actions"><button className="button button-primary" type="submit" disabled={isRunning || incomplete || !environment.base}>
+          <QrCode size={18} aria-hidden="true" />{t('admin.generate')}</button></div>
       </form>
       {!environment.base && <p className="notice">{t('admin.qrUnavailable')}</p>}
+      {environment.key !== 'production' && environment.base && !ids.length && <p className="small-copy">{t('admin.testExport')}</p>}
     </section>
+    <section className="admin-panel admin-generator-preview">
+      <h2>{t('admin.previewQr')}</h2>
+      {ids[0] ? <QrPreview key={ids[0]} id={ids[0]} imageOnly /> :
+        <div className="admin-qr-empty"><QrCode size={34} aria-hidden="true" /><p>{t('admin.previewEmpty')}</p></div>}
+    </section>
+    </div>
     {plan && <section className="admin-panel">
       <h2>{t('admin.generation')}</h2>
       <p><bdi>{plan.batchLabel}</bdi> <bdi dir="ltr">{plan.batchId}</bdi></p>
@@ -128,7 +147,7 @@ export function GenerateCardsPage() {
       {!isRunning && incomplete && <button className="button button-primary" disabled={!environment.base} onClick={() => void generate(plan)}>{t('admin.retryChunks')}</button>}
       {fault && <p role="alert">{t('admin.generationError')}</p>}
       {ids.length > 0 && <>
-        <ExportButtons ids={ids} batchId={plan.batchId} />
+        <ExportButtons ids={ids} batchId={requested > 1 ? plan.batchId : undefined} />
         <ul className="admin-generated">
           {ids.map((id) => <li key={id}>
             <Link className="text-link" to={`/admin/wallets/${id}`}><bdi dir="ltr">{id}</bdi></Link>

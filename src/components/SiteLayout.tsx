@@ -78,6 +78,7 @@ export function SiteFooter() {
 export function SiteLayout() {
   const { t } = useTranslation();
   const { pathname, hash } = useLocation();
+  const adminRoute = /^\/admin(?:\/|$)/.test(pathname);
   const previousPath = useRef(pathname);
   const content = useRef<HTMLElement>(null);
 
@@ -91,11 +92,11 @@ export function SiteLayout() {
   return (
     <div className="site">
       <a href="#main-content" className="skip-link">{t('common.skip')}</a>
-      <SiteHeader />
+      {!adminRoute && <SiteHeader />}
       <main id="main-content" ref={content} tabIndex={-1}>
         <Outlet />
       </main>
-      <SiteFooter />
+      {!adminRoute && <SiteFooter />}
       <ScrollRestoration />
     </div>
   );

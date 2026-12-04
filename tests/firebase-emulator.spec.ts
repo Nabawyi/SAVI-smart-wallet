@@ -1371,6 +1371,7 @@ test('Phase 4 admin browser generates, resumes, exports, issues once and preview
   await page.getByLabel(en.auth.password).fill(password);
   await page.getByRole('button', { name: en.common.signIn, exact: true }).click();
   await expect(page).toHaveURL(/\/admin\/generate$/);
+  await page.getByRole('radio', { name: en.admin.multipleWallets }).check();
   await page.getByLabel(en.admin.quantity).fill('6');
   await page.getByLabel(en.admin.batchLabel).fill('Browser fixture');
   await page.getByRole('button', { name: en.admin.generate }).click();
@@ -1772,6 +1773,10 @@ test('Bilingual mobile order journey previews a local QR, prepares drafts and ex
   await page.getByLabel(en.orders.email,{exact:true}).fill('draft+fixture@example.test');
   await page.getByRole('button',{name:en.dashboard.save}).click();
   await expect(page.getByRole('heading',{name:en.orders.purchase})).toBeVisible();
+  const orderPath = new URL(page.url()).pathname;
+  const orderReference = (await page.getByRole('heading', { level: 1 }).textContent())!;
+  await page.getByRole('link', { name: en.orders.link, exact: true }).click();
+  await expect(page.locator('#link-wallet')).toBeFocused();
   const url = new URL('/c/'+wallet,page.url()).href;
   const qr = await (await import('qrcode')).default.toDataURL(url,{width:320});
   await page.evaluate(() => {
@@ -1821,15 +1826,69 @@ test('Bilingual mobile order journey previews a local QR, prepares drafts and ex
   await dialog.getByRole('button',{name:en.orders.confirmSent}).click();
   await expect(dialog).toHaveCount(0);
   await expect(page.getByText(en.orders.states.sent,{exact:true})).toBeVisible();
-  await page.reload();
+  await page.goto(orderPath);
   await expect(page.getByText(en.orders.states.sent,{exact:true})).toBeVisible();
   await expect(page.locator('.admin-pin')).toHaveCount(0);
+  const screenshot = async (name: string, fullPage = false) => {
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await page.screenshot({path:'test-results/ux/admin-'+name+'.png',fullPage,
+      style:'.firebase-emulator-warning { display: none !important; }'});
+  };
+  await screenshot('mobile-order', true);
   for (const [locale,dir] of [['en','ltr'],['ar','rtl']] as const) {
     await page.getByRole('combobox',{name:en.common.language}).or(page.getByRole('combobox',{name:ar.common.language})).selectOption(locale);
     await expect(page.locator('html')).toHaveAttribute('dir',dir);
     expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
     await page.screenshot({path:'test-results/ux/orders-'+locale+'.png',fullPage:true,style:'.firebase-emulator-warning { position: static !important; }'});
   }
+  await page.setViewportSize({width:1366,height:768});
+  await page.goto('/admin/orders');
+  await expect(page.getByRole('link',{name:orderReference,exact:true})).toBeVisible();
+  expect(await page.locator('.admin-nav').evaluate(el => Math.round(el.getBoundingClientRect().right))).toBe(1366);
+  await screenshot('ar-rtl');
+  await page.getByRole('combobox',{name:ar.common.language}).selectOption('en');
+  await screenshot('orders');
+
+  await page.goto('/admin/orders?action=link');
+  await expect(page.getByText(en.orders.chooseToLink)).toBeVisible();
+  await page.getByRole('link',{name:orderReference,exact:true}).click();
+  await expect(page).toHaveURL(orderPath+'#link-wallet');
+  await expect(page.locator('#link-wallet')).toBeFocused();
+  await page.goto(orderPath);
+  await expect(page.getByRole('heading',{name:en.orders.purchase})).toBeVisible();
+  await page.setViewportSize({width:1440,height:900});
+  await screenshot('order-detail');
+
+  await page.goto('/admin/activation?state=sent');
+  const orderLink = page.getByRole('link',{name:orderReference,exact:true});
+  await expect(orderLink).toBeVisible();
+  await expect(page.getByRole('link',{name:en.orders.queue.sent,exact:true})).toHaveAttribute('aria-current','page');
+  await screenshot('activation');
+  await orderLink.click();
+  await expect(page.getByRole('link',{name:en.admin.activation,exact:true}).last()).toHaveAttribute('href','/admin/activation?state=sent');
+
+  await page.goto('/admin');
+  await expect(page.getByRole('heading',{name:en.admin.attention})).toBeVisible();
+  await expect(page.getByRole('link',{name:en.admin.metrics.total,exact:false}).first().locator('strong')).toHaveText(/\d/);
+  for (const [width, height] of [[1280,720],[1366,768],[1440,900],[1920,1080]]) {
+    await page.setViewportSize({width:width!,height:height!});
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  }
+  await page.setViewportSize({width:1440,height:900});
+  await expect(page.locator('.admin-table tbody tr').first()).toBeVisible();
+  await screenshot('overview');
+
+  await page.goto('/admin/wallets');
+  await expect(page.getByRole('table')).toBeVisible();
+  expect(await page.locator('.admin-table-scroll').evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await screenshot('wallets');
+  await page.goto('/admin/generate');
+  await expect(page.getByRole('radio',{name:en.admin.singleWallet})).toBeChecked();
+  await expect(page.getByLabel(en.admin.quantity)).toHaveCount(0);
+  await page.getByRole('button',{name:en.admin.generate,exact:true}).click();
+  await expect(page.getByRole('img',{name:en.admin.qrAlt})).toBeVisible();
+  await expect(page.getByRole('button',{name:en.admin.export.png,exact:true})).toBeEnabled();
+  await screenshot('qr-generator');
 });
 
 test('Order search combines delivery and activation filters and continues at an exclusive cursor', async () => {

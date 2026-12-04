@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { ArrowUpRight, Clipboard, QrCode } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
@@ -34,7 +35,9 @@ export function AdminStatus({ error, retry, children }: { error?: string; retry?
   return <p className="notice" role="status">{children ?? t('auth.working')}</p>;
 }
 
-export function Modal({ title, close, children }: { title: string; close: () => void; children: ReactNode }) {
+export function Modal({ title, close, children, drawer = false, busy = false }: {
+  title: string; close: () => void; children: ReactNode; drawer?: boolean; busy?: boolean;
+}) {
   const dialog = useRef<HTMLDialogElement>(null);
   const { t } = useTranslation();
   useEffect(() => {
@@ -42,49 +45,75 @@ export function Modal({ title, close, children }: { title: string; close: () => 
     element?.showModal();
     return () => element?.close();
   }, []);
-  return <dialog ref={dialog} className="admin-dialog" aria-label={title} onCancel={(event) => {
+  return <dialog ref={dialog} className={drawer ? 'admin-dialog admin-drawer' : 'admin-dialog'} aria-label={title} onCancel={(event) => {
     event.preventDefault();
-    close();
+    if (!busy) close();
   }}>
     <h2>{title}</h2>
     {children}
-    <button className="button button-outline" onClick={close}>{t('admin.close')}</button>
+    <button className="button button-outline" onClick={close} disabled={busy}>{t('admin.close')}</button>
   </dialog>;
 }
 
-export function CopyButton({ value, label }: { value: string; label: string }) {
+export function CopyButton({ value, label, icon = false }: { value: string; label: string; icon?: boolean }) {
   const { t } = useTranslation();
   const [copied, setCopied] = useState(false);
   const [failed, setFailed] = useState(false);
   return <>
-    <button className="button button-outline" type="button" onClick={() => {
+    <button className={icon ? 'admin-icon' : 'button button-outline'} aria-label={label} title={icon ? label : undefined} type="button" onClick={() => {
       setFailed(false);
+      setCopied(false);
       void Promise.resolve().then(() => navigator.clipboard.writeText(value)).then(() => setCopied(true)).catch(() => setFailed(true));
-    }}>{label}</button>
+    }}>{icon ? <Clipboard size={16} aria-hidden="true" /> : label}</button>
     {copied && <span className="sr-only" role="status">{t('admin.copied')}</span>}
     {failed && <span role="alert">{t('admin.copyFailed')}</span>}
   </>;
 }
 
+export function statusTone(state: string) {
+  if (['activated', 'sent', 'delivered'].includes(state)) return 'success';
+  if (['awaitingPin', 'issued'].includes(state)) return 'warning';
+  if (['disabled', 'cancelled', 'returned'].includes(state)) return 'danger';
+  return 'neutral';
+}
+
+export function Status({ tone, children }: { tone: ReturnType<typeof statusTone>; children: ReactNode }) {
+  return <span className={'admin-status admin-status-' + tone}>{children}</span>;
+}
+
 export function WalletTable({ wallets }: { wallets: AdminWallet[] }) {
   const { t, i18n } = useTranslation();
+  const [preview, setPreview] = useState<AdminWallet>();
   const format = new Intl.DateTimeFormat(i18n.resolvedLanguage, { dateStyle: 'medium' });
   const date = (value: string | null) => value && Number.isFinite(Date.parse(value)) ? format.format(new Date(value)) : '—';
   if (!wallets.length) return <AdminStatus>{t('admin.emptyWallets')}</AdminStatus>;
-  return <div className="admin-table-scroll" role="region" tabIndex={0} aria-label={t('admin.wallets')}>
-    <table className="admin-table">
-      <thead><tr>{(['walletId', 'batch', 'created', 'activatedOn', 'lifecycle', 'mode', 'availability', 'pinState', 'actions'] as const).map((key) =>
+  return <><div className="admin-table-scroll" role="region" tabIndex={0} aria-label={t('admin.wallets')}>
+    <table className="admin-table admin-responsive-table">
+      <thead><tr>{(['walletId', 'lifecycle', 'availability', 'mode', 'linkedOrder', 'pinState', 'created', 'actions'] as const).map((key) =>
         <th key={key} scope="col">{t(`admin.${key}`)}</th>)}</tr></thead>
       <tbody>{wallets.map((wallet) => <tr key={wallet.publicId}>
-        <td><bdi dir="ltr" title={wallet.publicId}>{wallet.publicId.slice(0, 9)}…</bdi></td>
-        <td><bdi title={wallet.batchId ?? ''}>{wallet.batchLabel || (wallet.batchId ? wallet.batchId.slice(0, 9) + '…' : '—')}</bdi></td>
-        <td>{date(wallet.createdAt)}</td><td>{date(wallet.activatedAt)}</td>
-        <td>{t(`admin.${wallet.lifecycleStatus}`)}</td><td>{t(`admin.${wallet.mode}`)}</td>
-        <td>{t(wallet.isEnabled ? 'admin.enabled' : 'admin.disabled')}</td><td>{t(`admin.${wallet.pinStatus}`)}</td>
-        <td><Link className="text-link" to={`/admin/wallets/${wallet.publicId}`}>{t('admin.details')}</Link></td>
+        <th scope="row"><Link className="admin-record" to={`/admin/wallets/${wallet.publicId}`}>
+          <bdi dir="ltr" title={wallet.publicId}>{wallet.publicId.slice(0, 10)}…</bdi>
+        </Link></th>
+        <td data-label={t('admin.lifecycle')}><Status tone={statusTone(wallet.lifecycleStatus)}>{t(`admin.${wallet.lifecycleStatus}`)}</Status></td>
+        <td data-label={t('admin.availability')}>{wallet.isEnabled ? t('admin.enabled') : <Status tone="danger">{t('admin.disabled')}</Status>}</td>
+        <td data-label={t('admin.mode')}>{t(`admin.${wallet.mode}`)}</td>
+        <td data-label={t('admin.linkedOrder')}>{wallet.orderId ? <Link className="admin-record" to={'/admin/orders/' + wallet.orderId}>{t('admin.openOrder')}</Link> : '—'}</td>
+        <td data-label={t('admin.pinState')}>{t(`admin.${wallet.pinStatus}`)}</td>
+        <td data-label={t('admin.created')}>{date(wallet.createdAt)}</td>
+        <td className="admin-row-actions"><div className="admin-actions">
+          <CopyButton value={wallet.publicId} label={t('admin.copyId')} icon />
+          <button className="admin-icon" aria-label={t('admin.previewQr')} title={t('admin.previewQr')} disabled={!cardUrl(wallet.publicId)}
+            onClick={() => setPreview(wallet)}><QrCode size={17} aria-hidden="true" /></button>
+          <Link className="admin-icon" to={`/admin/wallets/${wallet.publicId}`} aria-label={t('admin.details')} title={t('admin.details')}>
+            <ArrowUpRight size={17} aria-hidden="true" />
+          </Link>
+        </div></td>
       </tr>)}</tbody>
     </table>
-  </div>;
+  </div>{preview && <Modal title={t('admin.previewQr')} close={() => setPreview(undefined)}>
+    <QrPreview id={preview.publicId} lifecycle={preview.lifecycleStatus} />
+  </Modal>}</>;
 }
 
 export function ExportButtons({ ids, batchId }: { ids: string[]; batchId?: string }) {
@@ -113,7 +142,9 @@ export function ExportButtons({ ids, batchId }: { ids: string[]; batchId?: strin
   </div>;
 }
 
-export function QrPreview({ id, lifecycle = 'unactivated' }: { id: string; lifecycle?: AdminWallet['lifecycleStatus'] }) {
+export function QrPreview({ id, lifecycle = 'unactivated', imageOnly = false }: {
+  id: string; lifecycle?: AdminWallet['lifecycleStatus']; imageOnly?: boolean;
+}) {
   const { t } = useTranslation();
   const environment = qrEnvironment();
   const url = cardUrl(id, environment);
@@ -124,10 +155,10 @@ export function QrPreview({ id, lifecycle = 'unactivated' }: { id: string; lifec
     return () => { active = false; };
   }, [url]);
   if (!url) return <p className="notice">{t('admin.qrUnavailable')}</p>;
-  return <div className="admin-qr">
+  return <div className={imageOnly ? 'admin-qr admin-qr-image' : 'admin-qr'}>
     {result ? <img width="240" height="240" src={result} alt={t('admin.qrAlt')} />
       : result === '' ? <p role="alert">{t('admin.exportError')}</p> : <p role="status">{t('auth.working')}</p>}
-    <div className="admin-qr-data">
+    {!imageOnly && <div className="admin-qr-data">
       <p><bdi dir="ltr">{id}</bdi> · {t(`admin.environment.${environment.key}`)} · {t(`admin.${lifecycle}`)}</p>
       <p className="admin-url" dir="ltr">{url}</p>
       <div className="admin-actions">
@@ -135,6 +166,6 @@ export function QrPreview({ id, lifecycle = 'unactivated' }: { id: string; lifec
         <a href={url} className="button button-outline" target="_blank" rel="noopener noreferrer">{t('admin.viewPublic')}</a>
       </div>
       <ExportButtons ids={[id]} />
-    </div>
+    </div>}
   </div>;
 }
