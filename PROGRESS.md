@@ -6,7 +6,9 @@ Profile and Recovery share a Current Mode card and confirmation dialog. Switchin
 
 Dark is the default. The header theme toggle stores the preference in each browser and applies it before the app renders. The customer workspace, forms, dialogs, preview, and public cards use the same theme tokens in English and Arabic.
 
-TypeScript, both Vite builds, all 31 browser and Worker cases, the focused Firebase emulator cases, and the DEV dry run passed. The compiled Worker passed ten API route checks. Enforced CSP and local QR exports passed in Brave, Edge, Chrome, Firefox, and WebKit. The scan found zero configured private values across 161 release files. The repository has no lint script.
+TypeScript, both Vite builds, all 31 browser and Worker cases, all 26 Firebase emulator cases, and the DEV dry run passed. The compiled Worker passed ten API route checks. Enforced CSP and local QR exports passed in Brave, Edge, Chrome, Firefox, and WebKit. The scan found zero configured private values across 161 release files. The repository has no lint script.
+
+Cloudflare version `79b98970-c38d-45bc-a5c5-dd0a1e4eec5b` serves 100% of SAVI DEV traffic from commit `4eaee84`. The preceding version `35508f15-2fbd-423b-afba-1d6a06ddaee6` is the rollback reference. Hosted checks matched the released assets and verified health, CSP, sign-in, access denials, theme persistence, and Arabic RTL. The hosted mode and QR flow used synthetic wallet responses. The emulator suite exercised actual Worker and Firestore persistence. [SAVI DEV](https://savi-dev.savi-smart-platform.workers.dev/)
 
 ## Phase 1 · Project foundation
 
