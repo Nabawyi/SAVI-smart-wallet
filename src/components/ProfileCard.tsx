@@ -8,15 +8,15 @@ export function ProfileEmblem() {
   return <span className="profile-emblem" aria-hidden="true"><UserRound size={32} strokeWidth={1.5} /></span>;
 }
 
-export function ContactActions({ phone, whatsapp, email, message }: {
-  phone?: string; whatsapp?: string; email?: string; message?: string;
+export function ContactActions({ phone, whatsapp, email, message, recovery = false }: {
+  phone?: string; whatsapp?: string; email?: string; message?: string; recovery?: boolean;
 }) {
   const { t } = useTranslation();
   const telephone = normalizeProfilePhone(phone);
   const address = normalizeContactEmail(email);
   const chat = normalizeProfilePhone(whatsapp);
   const actions = [
-    telephone && { href: 'tel:' + telephone, label: 'dashboard.call' as const, icon: <Phone size={19} aria-hidden="true" /> },
+    telephone && { href: 'tel:' + telephone, label: recovery ? 'publicModes.callOwner' : 'dashboard.call', icon: <Phone size={19} aria-hidden="true" /> } as const,
     chat && {
       href: 'https://wa.me/' + chat.slice(1) + (message ? '?' + new URLSearchParams({ text: message }) : ''),
       label: 'dashboard.message' as const, icon: <BrandIcon platform="whatsapp" />, external: true,

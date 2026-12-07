@@ -8,6 +8,7 @@ import { useAuth } from '../auth/AuthContext';
 import { PagePanel } from '../components/PagePanel';
 import { firebaseAuth } from '../config/firebase';
 import { LanguageSwitcher } from '../components/SiteLayout';
+import { ThemeToggle } from '../components/ThemeToggle';
 import logo from '../assets/savi-logo.png';
 
 const sections = [
@@ -59,6 +60,7 @@ export function AdminAccessPage() {
         <span>{t('admin.title')}</span>
         <div className="admin-actions">
           <LanguageSwitcher />
+          <ThemeToggle />
           <details className="admin-menu">
             <summary aria-label={t('admin.account')}><CircleUserRound size={18} aria-hidden="true" /><span>{t('admin.account')}</span></summary>
             <div className="admin-menu-items">
@@ -81,6 +83,7 @@ export function AdminAccessPage() {
   return (
     <PagePanel icon={ShieldCheck} title={t('auth.adminTitle')}>
       <LanguageSwitcher />
+      <ThemeToggle />
       <p className="notice" role={state === 'adminDenied' || state === 'adminUnavailable' ? 'alert' : 'status'}>
         {t(state ? `auth.${state}` : 'auth.working')}
       </p>

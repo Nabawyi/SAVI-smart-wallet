@@ -161,6 +161,14 @@ test('Phase 7 renders anonymous public modes, safe contact links, and updated st
   await page.setViewportSize({ width: 320, height: 720 });
   const main = page.getByRole('main');
   await page.goto('/c/' + id);
+  await expect(page.locator('html')).toHaveCSS('background-color', 'rgb(11, 11, 11)');
+  await expect(main.locator('.finder-body')).toHaveCSS('background-color', 'rgb(23, 23, 23)');
+  await page.getByRole('button', { name: en.theme.useLight }).click();
+  await expect(page.locator('html')).toHaveCSS('background-color', 'rgb(247, 247, 247)');
+  await page.reload();
+  await expect(page.getByRole('button', { name: en.theme.useDark })).toBeVisible();
+  await expect(main.locator('.finder-body')).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+  await page.getByRole('button', { name: en.theme.useDark }).click();
   await expect(page.getByRole('link', { name: en.common.signIn })).toHaveCount(0);
   await expect(main.getByRole('heading', { level: 1, name: 'Fictional visitor fixture' })).toBeVisible();
   await expect(main.getByText(personal, { exact: true })).toBeVisible();
@@ -186,7 +194,7 @@ test('Phase 7 renders anonymous public modes, safe contact links, and updated st
   const url = new URL((await chat.getAttribute('href'))!);
   expect(url.pathname).toBe('/12025550103');
   expect(url.searchParams.get('text')).toBe(en.publicModes.whatsappMessage);
-  await expect(main.getByRole('link', { name: en.dashboard.call })).toHaveAttribute('href', 'tel:+12025550102');
+  await expect(main.getByRole('link', { name: en.publicModes.callOwner })).toHaveAttribute('href', 'tel:+12025550102');
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
   await page.getByRole('combobox', { name: en.common.language }).selectOption('ar');
   await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');

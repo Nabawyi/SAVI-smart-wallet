@@ -5,6 +5,7 @@ import { Link, Outlet, ScrollRestoration, useLocation } from 'react-router';
 import logo from '../assets/savi-logo.png';
 import { useAuth } from '../auth/AuthContext';
 import { officialStoreUrl } from '../config/site';
+import { ThemeToggle } from './ThemeToggle';
 
 function BrandLink() {
   const { t } = useTranslation();
@@ -50,6 +51,7 @@ export function SiteHeader() {
         </nav>
         <div className="header-actions">
           <LanguageSwitcher />
+          <ThemeToggle />
           <Link to={user ? '/dashboard' : '/login'} className="button button-outline header-sign-in">{t(user ? 'auth.accountLink' : 'common.signIn')}</Link>
         </div>
       </div>
@@ -97,11 +99,12 @@ export function SiteLayout() {
       {customerRoute ? <header className="workspace-header"><div className="shell header-row">
         <Link to="/dashboard/profile" className="brand" aria-label={t('ux.profile')}><img src={logo} alt="SAVI" width="480" height="75" /></Link>
         <div className="header-actions"><LanguageSwitcher />
+          <ThemeToggle />
           <Link className="button button-outline customer-settings-button" to="/dashboard/settings" aria-label={t('ux.settings')}>
             <Settings size={20} aria-hidden="true" />
           </Link>
         </div>
-      </div></header> : finderRoute ? <div className="shell finder-language"><LanguageSwitcher /></div> : !adminRoute && <SiteHeader />}
+      </div></header> : finderRoute ? <div className="shell finder-language"><LanguageSwitcher /><ThemeToggle /></div> : !adminRoute && <SiteHeader />}
       <main id="main-content" ref={content} tabIndex={-1}>
         <Outlet />
       </main>

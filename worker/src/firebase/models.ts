@@ -50,6 +50,7 @@ export interface WalletDocument {
   isEnabled: boolean;
   mode: WalletMode;
   publishedMode?: WalletMode | null;
+  sharedLostProfile?: boolean;
   modeVersion?: number;
   batchId: string | null;
   batchLabel?: string;

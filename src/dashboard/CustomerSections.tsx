@@ -30,8 +30,10 @@ export function WalletStatus({ wallet }: { wallet: OwnedWallet }) {
   return <div className="wallet-status" data-lost={lost}>
     <Icon size={22} aria-hidden="true" />
     <div>
-      <h2>{t(!wallet.isEnabled ? 'wallets.disabled' : lost ? 'publicModes.lostActive' : 'approved.personalMode')}</h2>
-      <p>{t(!wallet.isEnabled ? 'publicModes.modeDisabled' : wallet.profilePublished ? 'publicModes.detailsPublic' : 'publicModes.detailsHidden')}</p>
+      <h2>{t(wallet.isEnabled ? 'publicModes.currentMode' : 'wallets.disabled')}</h2>
+      {wallet.isEnabled && <strong>{t(lost ? 'publicModes.lostActive' : 'approved.personalMode')}</strong>}
+      <p>{t(!wallet.isEnabled ? 'publicModes.modeDisabled' : !wallet.profilePublished ? 'publicModes.detailsHidden'
+        : lost ? 'publicModes.lostSummary' : 'publicModes.personalSummary')}</p>
     </div>
   </div>;
 }

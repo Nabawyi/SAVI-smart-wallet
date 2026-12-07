@@ -38,8 +38,18 @@ export async function publicCard(db: Pick<Firestore, 'read' | 'readPublicProfile
   const mode = wallet.mode === 'lost' ? 'lost' : 'personal';
   const fallback: PublicCard = mode === 'lost' ? { state: 'activated', mode } : { state: 'activated' };
   if (!wallet.ownerUid || wallet.mode !== mode || wallet.publishedMode !== mode) return success(fallback);
-  const doc = await db.readPublicProfile(wallet.ownerUid, mode === 'lost' ? 'recovery' : 'personal');
+  const sharedRecovery = mode === 'lost' && wallet.sharedLostProfile === true;
+  const doc = await db.readPublicProfile(wallet.ownerUid, mode === 'personal' ? 'personal' : sharedRecovery ? 'sharedRecovery' : 'recovery');
   if (!doc || doc.uid !== wallet.ownerUid) return success(fallback);
+  if (sharedRecovery) {
+    const { phone, whatsapp, publicEmail, hiddenPersonalContacts } = parsePersonal(doc, true);
+    return success({ state: 'activated', mode, profile: omitEmptyFields({
+      recoveryPhone: hiddenPersonalContacts?.includes('phone') ? '' : phone,
+      recoveryWhatsapp: hiddenPersonalContacts?.includes('whatsapp') ? '' : whatsapp,
+      publicEmail: hiddenPersonalContacts?.includes('publicEmail') ? '' : publicEmail,
+      rewardMessage: parseRecovery(doc, true).rewardMessage,
+    }) });
+  }
   if (mode === 'lost') {
     const { hiddenRecoveryContacts, ...profile } = parseRecovery(doc, true);
     for (const field of hiddenRecoveryContacts ?? []) profile[field] = '';

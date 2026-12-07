@@ -884,9 +884,19 @@ test('Phase 6 verified owner edits private profiles and navigates paginated wall
   const localDb = emulatorDb();
   const ids = await Promise.all(Array.from({ length: 13 }, (_, index) => ownedProfileFixture(localDb, localId, index !== 0)));
   const api = activationApi(localDb);
+  let modeWrites = 0;
+  let rejectNextMode = true;
   await page.route('**/api/**', async (intercept) => {
     const incoming = intercept.request();
     const { pathname, search } = new URL(incoming.url());
+    if (pathname.endsWith('/mode') && incoming.method() === 'PATCH') {
+      modeWrites++;
+      if (rejectNextMode) {
+        rejectNextMode = false;
+        await intercept.fulfill({ status: 409, json: { success: false, error: { code: 'CONFLICT' } } });
+        return;
+      }
+    }
     const token = (await incoming.allHeaders()).authorization?.replace(/^Bearer /, '');
     const claims = token ? decodeJwt(token) : null;
     // Signed Firebase tokens are checked in the Worker suite. These unsigned claims are Auth emulator fixtures only.
@@ -942,24 +952,10 @@ test('Phase 6 verified owner edits private profiles and navigates paginated wall
   await expect(page.getByLabel(en.dashboard.fields.bio)).toHaveValue('Discard this fixture draft');
   await nav.getByRole('link', { name: en.dashboard.recovery }).click();
   await main.getByRole('button', { name: en.dashboard.leave }).click();
-  await main.getByRole('link', { name: en.approved.contactMethods }).click();
-  const recoveryPhone = page.getByLabel(en.dashboard.fields.recoveryPhone, { exact: true });
-  await expect(recoveryPhone).toBeEmpty();
-  await main.getByRole('button', { name: en.dashboard.copyPhone }).click();
-  await expect(recoveryPhone).toHaveValue('(202) 555-0100');
-  await recoveryPhone.fill('+12025550101');
-  await save();
-  await expect(main.getByRole('status')).toHaveText(en.dashboard.saved);
-  await page.reload();
-  await expect(recoveryPhone).toHaveValue('(202) 555-0101');
-  const competing = await api.call('/api/me/profile/recovery', localId, 'PATCH', { version: 1, recoveryWhatsapp: '+12025550102' });
-  expect(competing.status).toBe(200);
-  await recoveryPhone.fill('+12025550103');
-  await save();
-  await expect(main.getByRole('alert')).toHaveText(en.dashboard.conflict);
-  await main.getByRole('button', { name: en.dashboard.reload }).click();
-  await expect(recoveryPhone).toHaveValue('(202) 555-0101');
-  await expect(page.getByLabel(en.dashboard.fields.recoveryWhatsapp, { exact: true })).toHaveValue('(202) 555-0102');
+  await expect(main.getByRole('link', { name: en.approved.contactMethods })).toHaveCount(0);
+  await page.goto('/dashboard/recovery/contact' + target);
+  await expect(page).toHaveURL('/dashboard/profile/contact' + target);
+  await expect(main.getByLabel(en.dashboard.fields.phone, { exact: true })).toHaveValue('(202) 555-0100');
 
   await page.goto('/dashboard/recovery/message' + target);
   await main.getByLabel(en.dashboard.fields.rewardMessage).fill('Local recovery fixture');
@@ -1015,19 +1011,37 @@ test('Phase 6 verified owner edits private profiles and navigates paginated wall
   const beforeChange = (await (await api.call('/api/me' + modePath!.replace('/dashboard', ''), localId)).json()).data;
   expect(beforeChange).toMatchObject({ mode: 'personal', profilePublished: false });
   const selectedId = new URL(publicUrl!).pathname.split('/').pop();
-  await nav.getByRole('link', { name: en.dashboard.recovery }).click();
-  await main.getByRole('combobox', { name: en.ux.wallet, exact: true }).selectOption(selectedId!);
-  await main.getByRole('button', { name: en.publicModes.switchLost }).click();
-  await expect(main.getByText(en.publicModes.lostDisclosure)).toBeVisible();
-  await expect(main.getByText('+12025550102', { exact: true })).toBeVisible();
-  await main.getByRole('button', { name: en.publicModes.confirmLost }).click();
+  const selectedQuery = '?wallet=' + selectedId;
+  await page.goto('/dashboard/profile/visibility' + selectedQuery);
+  await main.getByRole('button', { name: en.ux.publish }).click();
+  await expect(main.getByRole('status')).toHaveText(en.ux.published);
+  await page.getByRole('button', { name: en.theme.useLight }).click();
+  await main.getByRole('link', { name: en.dashboard.personal }).click();
+  await expect(page.locator('html')).toHaveCSS('color-scheme', 'light');
+  const switchLost = main.getByRole('button', { name: en.publicModes.switchLost });
+  await switchLost.click();
+  const confirmation = main.getByRole('dialog', { name: en.publicModes.confirmLost });
+  await expect(confirmation.getByText(en.publicModes.switchDisclosure)).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(switchLost).toBeFocused();
+  expect(modeWrites).toBe(0);
+  await switchLost.click();
+  await confirmation.getByRole('button', { name: en.publicModes.confirmChange }).evaluate((button: HTMLButtonElement) => {
+    button.click();
+    button.click();
+  });
+  await expect(main.getByRole('alert')).toHaveText(en.publicModes.modeConflict);
+  expect(modeWrites).toBe(1);
+  await switchLost.click();
+  await confirmation.getByRole('button', { name: en.publicModes.confirmChange }).click();
+  await expect(page).toHaveURL('/dashboard/profile' + selectedQuery);
   await expect(main.getByText(en.publicModes.saved, { exact: true })).toBeVisible();
   await expect(main.getByText(en.publicModes.lostActive, { exact: true })).toBeVisible();
   await page.screenshot({ path: 'test-results/ux/approved-recovery-en.png' });
   await nav.getByRole('link', { name: en.dashboard.preview }).click();
   await expect(main.getByRole('heading', { name: en.publicModes.foundHeading })).toBeVisible();
   await expect(main.getByText('Local recovery fixture')).toBeVisible();
-  await expect(main.getByRole('link', { name: en.dashboard.call })).toHaveAttribute('href', 'tel:+12025550101');
+  await expect(main.getByRole('link', { name: en.publicModes.callOwner })).toHaveAttribute('href', 'tel:+12025550100');
   await expect(main.getByText('اسم تجريبي', { exact: true })).toHaveCount(0);
   await page.screenshot({ path: 'test-results/ux/approved-preview-en.png' });
   await main.getByRole('link', { name: en.activation.viewCard }).click();
@@ -1038,8 +1052,8 @@ test('Phase 6 verified owner edits private profiles and navigates paginated wall
   await expect(nav.getByRole('link', { name: en.dashboard.preview })).toHaveAttribute('aria-current', 'page');
   await nav.getByRole('link', { name: en.dashboard.recovery }).click();
   await main.getByRole('button', { name: en.publicModes.switchPersonal }).click();
-  await expect(main.getByText(en.publicModes.personalDisclosure)).toBeVisible();
-  await main.getByRole('button', { name: en.publicModes.confirmPersonal }).click();
+  await expect(main.getByText(en.publicModes.switchDisclosure)).toBeVisible();
+  await main.getByRole('dialog', { name: en.publicModes.confirmPersonal }).getByRole('button', { name: en.publicModes.confirmChange }).click();
   await expect(main.getByText(en.publicModes.saved, { exact: true })).toBeVisible();
   await page.goto(modePath!);
   await expect(main.getByRole('link', { name: en.activation.viewCard })).toHaveAttribute('href', publicUrl!);
@@ -1176,6 +1190,31 @@ test('Phase 7 consent, owner-only modes, and public projections follow live emul
   expect(await read(sibling)).toMatchObject({ mode: 'personal' });
   const after = await db.read('wallets', wallet);
   expect(after).toEqual({ ...old, mode: 'personal', publishedMode: null, modeVersion: 4, updatedAt: after?.updatedAt });
+  const personalBeforeSwitch = await db.read('users', owner);
+  expect((await mode(wallet, { mode: 'lost', version: 4, sharedProfile: true })).status).toBe(200);
+  expect(await read(wallet)).toEqual({ state: 'activated', mode: 'lost' });
+  expect((await mode(sibling, { mode: 'lost', version: 1, sharedProfile: true }, outsider)).status).toBe(403);
+  expect((await mode(sibling, { mode: 'lost', version: 0, sharedProfile: true })).status).toBe(409);
+  expect((await mode(sibling, { mode: 'lost', version: 1, sharedProfile: true })).status).toBe(200);
+  expect(await db.read('users', owner)).toEqual(personalBeforeSwitch);
+  requests.length = 0;
+  expect(await read(sibling)).toEqual({ state: 'activated', mode: 'lost', profile: {
+    recoveryPhone: '+12025550100', recoveryWhatsapp: '+12025550101', rewardMessage: personalBeforeSwitch?.rewardMessage,
+  } });
+  expect(requests[1]?.searchParams.getAll('mask.fieldPaths').sort()).toEqual([
+    'hiddenPersonalContacts', 'phone', 'publicEmail', 'rewardMessage', 'uid', 'whatsapp',
+  ]);
+  expect((await api.call('/api/me/profile/personal', owner, 'PATCH', {
+    version: 3, hiddenPersonalContacts: ['phone', 'whatsapp'],
+    publication: { walletId: wallet, modeVersion: 5 },
+  })).status).toBe(200);
+  const emailOnly = { state: 'activated', mode: 'lost', profile: {
+    publicEmail: 'public-contact@example.test', rewardMessage: personalBeforeSwitch?.rewardMessage,
+  } };
+  expect(await read(wallet)).toEqual(emailOnly);
+  expect(await read(sibling)).toEqual(emailOnly);
+  expect((await mode(sibling, { mode: 'personal', version: 2, sharedProfile: true })).status).toBe(200);
+  expect(await read(sibling)).toMatchObject({ state: 'activated', mode: 'personal', profile: { publicEmail: 'public-contact@example.test' } });
   expect(after?.updatedAt).not.toBe(old?.updatedAt);
   expect((await mode(empty, { mode: 'personal' }, outsider)).status).toBe(200);
   expect(await read(empty)).toEqual({ state: 'activated' });

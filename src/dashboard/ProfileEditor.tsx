@@ -8,7 +8,7 @@ import { useTranslation } from 'react-i18next';
 import { Link, Navigate, useBlocker, useLocation, useParams, useSearchParams } from 'react-router';
 import {
   normalizeContactEmail, normalizeProfilePhone, normalizeProfileText, normalizeProfileUrl, normalizeSocialUrl,
-  platforms, profileLimits, addedDuplicateSocialLinks, personalContactFields, recoveryContactFields, profileReadiness,
+  platforms, profileLimits, addedDuplicateSocialLinks, personalContactFields,
 } from '../../shared/profile';
 import type { PersonalProfile, ProfileSection, ProfileView, RecoveryProfile, SocialLink } from '../../shared/profile';
 import { ApiClientError, updateProfile } from '../auth/apiClient';
@@ -17,13 +17,13 @@ import { DashboardStatus, useCustomerProfile } from './resource';
 import { WalletModeControl } from './WalletModeControl';
 
 type TextField = Exclude<keyof PersonalProfile | keyof RecoveryProfile, 'socialLinks' | 'hiddenPersonalContacts' | 'hiddenRecoveryContacts'>;
-type ValidationError = 'phone' | 'email' | 'url' | 'text' | 'name' | 'linkLabel' | 'social' | 'duplicateSocial' | 'recoveryContact';
+type ValidationError = 'phone' | 'email' | 'url' | 'text' | 'name' | 'linkLabel' | 'social' | 'duplicateSocial';
 type Draft = PersonalProfile & RecoveryProfile;
 const textFields = {
   personal: ['fullName', 'professionalTitle', 'bio', 'phone', 'whatsapp', 'publicEmail', 'website'],
-  recovery: ['recoveryPhone', 'recoveryWhatsapp', 'rewardMessage'],
+  recovery: ['rewardMessage'],
 } as const satisfies Record<ProfileSection, readonly TextField[]>;
-const phones = new Set<TextField>(['phone', 'whatsapp', 'recoveryPhone', 'recoveryWhatsapp']);
+const phones = new Set<TextField>(['phone', 'whatsapp']);
 const multiline = new Set<TextField>(['bio', 'rewardMessage']);
 const autocomplete: Partial<Record<TextField, string>> = { fullName: 'name', professionalTitle: 'organization-title',
   phone: 'tel', publicEmail: 'email', website: 'url' };
@@ -215,13 +215,16 @@ export function PersonalEditorPage() {
 }
 
 export function RecoveryEditorPage() {
+  const { panel } = useParams();
+  const { search } = useLocation();
+  if (panel === 'contact') return <Navigate replace to={'/dashboard/profile/contact' + search} />;
   return <ProfileEditorPage section="recovery" />;
 }
 
 function ProfileEditorPage({ section }: { section: ProfileSection }) {
   const { panel } = useParams();
   const { search } = useLocation();
-  const allowed = section === 'personal' ? ['identity', 'contact', 'social', 'visibility'] : ['contact', 'message'];
+  const allowed = section === 'personal' ? ['identity', 'contact', 'social', 'visibility'] : ['message'];
   if (!panel || !allowed.includes(panel)) return <Navigate replace to={'/dashboard/' + (section === 'personal' ? 'profile' : 'recovery') + search} />;
   return <FocusedEditor section={section} panel={panel as Panel} />;
 }
@@ -252,8 +255,7 @@ function FocusedEditor({ section, panel }: { section: ProfileSection; panel: Pan
 
 function ProfileEditor({ data, section, panel, reload }: { data: ProfileView & { page: Awaited<ReturnType<typeof firstWalletPage>> }; section: ProfileSection; panel: Panel; reload: () => void }) {
   const { t } = useTranslation();
-  const mode = section === 'personal' ? 'personal' : 'lost';
-  const picker = useWalletPicker(data.page, true, mode);
+  const picker = useWalletPicker(data.page, true);
   const wallet = picker.selected;
   const [preview, setPreview] = useState('');
   const [saved, setSaved] = useState<ProfileView>(data);
@@ -261,8 +263,7 @@ function ProfileEditor({ data, section, panel, reload }: { data: ProfileView & {
   const baseCountries = useMemo(() => phoneCountries(saved), [saved]);
   const [countries, setCountries] = useState<Countries>(baseCountries);
   const [draft, setDraft] = useState<Draft>(baseline);
-  const publish = wallet?.isEnabled && wallet.mode === mode
-    && (section === 'personal' || profileReadiness(draft, draft).recovery);
+  const publish = section === 'personal' && wallet?.isEnabled;
   const [errors, setErrors] = useState<Record<string, ValidationError>>({});
   const [feedback, setFeedback] = useState<'saved' | 'conflict' | 'limited' | 'invalid' | 'ineligible' | 'saveError'>();
   const [saving, setSaving] = useState(false);
@@ -295,18 +296,12 @@ function ProfileEditor({ data, section, panel, reload }: { data: ProfileView & {
     setFeedback(undefined);
   }
 
-  function copyContact(source: 'phone' | 'whatsapp', target: 'recoveryPhone' | 'recoveryWhatsapp') {
-    setCountries((old) => ({ ...old, [target]: baseCountries[source] }));
-    edit({ [target]: baseline[source] });
-  }
-
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const submitter = (event.nativeEvent as SubmitEvent).submitter;
     const publishNow = publish && submitter?.getAttribute('value') !== 'private';
     if (pending.current || (!dirty && !(publishNow && !wallet.profilePublished))) return;
     const { clean, errors } = validateDraft(draft, section, countries, baseline);
-    if (publishNow && section === 'recovery' && !profileReadiness(clean, clean).recovery) errors.recoveryPhone = 'recoveryContact';
     setErrors(errors);
     if (Object.keys(errors).length) {
       setFeedback('invalid');
@@ -315,7 +310,7 @@ function ProfileEditor({ data, section, panel, reload }: { data: ProfileView & {
       return;
     }
     const { recoveryPhone, recoveryWhatsapp, rewardMessage, hiddenRecoveryContacts, ...personal } = clean;
-    const body = section === 'personal' ? personal : { recoveryPhone, recoveryWhatsapp, rewardMessage, hiddenRecoveryContacts };
+    const body = section === 'personal' ? personal : { rewardMessage };
     const controller = new AbortController();
     pending.current = controller;
     setSaving(true);
@@ -349,16 +344,13 @@ function ProfileEditor({ data, section, panel, reload }: { data: ProfileView & {
   const field = (name: TextField) => <Field key={name} field={name} value={draft[name]}
     country={countries[name]} setCountry={(country) => { setCountries((old) => ({ ...old, [name]: country })); edit({}); }}
     error={errors[name]} change={(value) => edit({ [name]: value })} />;
-  const personal = section === 'personal';
-  const visibilityControl = draft[personal ? 'hiddenPersonalContacts' : 'hiddenRecoveryContacts'];
-  const visibilityFields = personal ? personalContactFields : recoveryContactFields;
-  const contactVisibility = visibilityFields.map((name) => <label key={name} className="visibility-choice">
+  const visibilityControl = draft.hiddenPersonalContacts;
+  const contactVisibility = personalContactFields.map((name) => <label key={name} className="visibility-choice">
     <input type="checkbox" checked={!visibilityControl?.some((hidden) => hidden === name)} onChange={(event) => {
       const hidden = new Set<string>(visibilityControl);
       if (event.target.checked) hidden.delete(name);
       else hidden.add(name);
-      if (personal) edit({ hiddenPersonalContacts: personalContactFields.filter((key) => hidden.has(key)) });
-      else edit({ hiddenRecoveryContacts: recoveryContactFields.filter((key) => hidden.has(key)) });
+      edit({ hiddenPersonalContacts: personalContactFields.filter((key) => hidden.has(key)) });
     }} />
     {t('approved.showContact', { contact: t(`dashboard.fields.${name}`) })}
   </label>);
@@ -371,22 +363,13 @@ function ProfileEditor({ data, section, panel, reload }: { data: ProfileView & {
           <div className="editor-fields">{textFields.personal.slice(0, 3).map(field)}</div>
         </section>}
         {panel === 'contact' && <section className="editor-section">
-        <p className="small-copy">{t(section === 'personal' ? 'dashboard.contactHint' : 'ux.recoveryHint')}</p>
-        {section === 'recovery' && (saved.personal.phone || saved.personal.whatsapp) && <div className="customer-actions">
-          {saved.personal.phone && <button className="button button-outline" type="button"
-            onClick={() => copyContact('phone', 'recoveryPhone')}>{t('dashboard.copyPhone')}</button>}
-          {saved.personal.whatsapp && <button className="button button-outline" type="button"
-            onClick={() => copyContact('whatsapp', 'recoveryWhatsapp')}>{t('dashboard.copyWhatsapp')}</button>}
-        </div>}
-        <div className="editor-fields">{(section === 'personal' ? textFields.personal.slice(3) : textFields.recovery.slice(0, 2)).map(field)}</div>
-        <button className="text-link" type="button" disabled={!(section === 'personal' ? draft.phone : draft.recoveryPhone)}
+        <p className="small-copy">{t('dashboard.contactHint')}</p>
+        <div className="editor-fields">{textFields.personal.slice(3).map(field)}</div>
+        <button className="text-link" type="button" disabled={!draft.phone}
           onClick={() => {
-            const source = section === 'personal' ? 'phone' : 'recoveryPhone';
-            const dest = section === 'personal' ? 'whatsapp' : 'recoveryWhatsapp';
-            setCountries((old) => ({ ...old, [dest]: old[source] }));
-            edit({ [dest]: draft[source] });
+            setCountries((old) => ({ ...old, whatsapp: old.phone }));
+            edit({ whatsapp: draft.phone });
           }}>{t('ux.samePhone')}</button>
-        {!personal && contactVisibility}
         </section>}
         {panel === 'message' && field('rewardMessage')}
         {panel === 'social' && <LinksEditor links={draft.socialLinks} errors={errors} change={(socialLinks) => edit({ socialLinks })} />}
@@ -395,9 +378,10 @@ function ProfileEditor({ data, section, panel, reload }: { data: ProfileView & {
           picker.setChoice(id); setPreview(''); setFeedback(undefined);
         } }} />}
         <div className="publication-action">
-          {panel !== 'visibility' && <h2><LockKeyhole size={17} aria-hidden="true" /> {t('ux.visibility')}</h2>}
-          <p className="small-copy">{t('ux.shared')}</p>
-          <p>{t(publish || wallet?.profilePublished && wallet.mode === mode ? 'approved.disclosure' : wallet ? 'ux.saveOnly' : 'ux.chooseToPublish')}</p>
+          {section === 'personal' && <>
+            {panel !== 'visibility' && <h2><LockKeyhole size={17} aria-hidden="true" /> {t('ux.visibility')}</h2>}
+            <p>{t(publish ? 'approved.disclosure' : wallet ? 'ux.saveOnly' : 'ux.chooseToPublish')}</p>
+          </>}
           <button className="button button-primary" type="submit" disabled={!dirty && !(publish && !wallet!.profilePublished)}>
             {t(saving ? 'dashboard.saving' : publish && !wallet!.profilePublished ? 'ux.publish' : 'dashboard.save')}</button>
           {publish && !wallet.profilePublished && dirty && <button className="button button-outline" type="submit" value="private">{t('dashboard.save')}</button>}
@@ -408,7 +392,7 @@ function ProfileEditor({ data, section, panel, reload }: { data: ProfileView & {
       {preview && feedback === 'saved' && <Link to={'/c/' + preview} className="button button-outline">{t('activation.viewCard')}</Link>}
       {(feedback === 'conflict' || feedback === 'saveError') && <button className="button button-outline" type="button" onClick={reload}>{t('dashboard.reload')}</button>}
     </form>
-    {panel === 'visibility' && wallet?.isEnabled && wallet.mode === 'personal' && <section className="customer-card">
+    {panel === 'visibility' && wallet?.isEnabled && <section className="customer-card">
       <WalletModeControl key={wallet.publicId} wallet={wallet} onChange={picker.update} unsaved={dirty || saving} visibilityOnly />
       <Link className="text-link" to={'/dashboard/preview?wallet=' + wallet.publicId}>{t('ux.previewCard')}</Link>
     </section>}

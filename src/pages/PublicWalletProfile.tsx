@@ -41,8 +41,8 @@ export function PublicWalletView({ card, preview = false, demo = false, children
           {demo && <p className="finder-state">{t('common.demoCard')}</p>}
           <Heading>{t('publicModes.foundHeading')}</Heading>
           <p className="profile-plain-text" dir="auto">{card.profile?.rewardMessage || t('publicModes.recoveryInstructions')}</p>
-          <ContactActions phone={phone} whatsapp={whatsapp} message={t('publicModes.whatsappMessage')} />
-          {!phone && !whatsapp && <p>{t('publicModes.recoveryFallback')} <Link className="text-link" to="/support">{t('common.support')}</Link></p>}
+          <ContactActions recovery phone={phone} whatsapp={whatsapp} email={card.profile?.publicEmail} message={t('publicModes.whatsappMessage')} />
+          {!phone && !whatsapp && !card.profile?.publicEmail && <p>{t('publicModes.recoveryFallback')} <Link className="text-link" to="/support">{t('common.support')}</Link></p>}
           {children}
         </div>
       </article>
@@ -51,7 +51,6 @@ export function PublicWalletView({ card, preview = false, demo = false, children
   const profile = card.mode === 'personal' ? card.profile : undefined;
   return <FinderLayout>
     <article className="finder-card finder-card-personal">
-      <div className="finder-cover" aria-hidden="true" />
       <div className="finder-content">
         {profile?.fullName && <ProfileEmblem />}
         {demo && <p className="finder-state">{t('common.demoCard')}</p>}

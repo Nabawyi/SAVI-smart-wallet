@@ -1,5 +1,13 @@
 # SAVI progress
 
+## Shared wallet modes and theme · December 7, 2026
+
+Profile and Recovery share a Current Mode card and confirmation dialog. Switching keeps the same QR address, saved data, and publication status. The Worker applies the shared contact visibility settings before returning the Lost Mode card. Already-published legacy Lost Mode cards keep their recovery contacts until the owner switches modes. The recovery contact route now opens the shared contact editor. The optional recovery message and the approved profile emblem remain available.
+
+Dark is the default. The header theme toggle stores the preference in each browser and applies it before the app renders. The customer workspace, forms, dialogs, preview, and public cards use the same theme tokens in English and Arabic.
+
+TypeScript, both Vite builds, all 31 browser and Worker cases, the focused Firebase emulator cases, and the DEV dry run passed. The compiled Worker passed ten API route checks. Enforced CSP and local QR exports passed in Brave, Edge, Chrome, Firefox, and WebKit. The scan found zero configured private values across 161 release files. The repository has no lint script.
+
 ## Phase 1 · Project foundation
 
 Completed locally on 2026-11-28. The approved MVP brief is preserved verbatim in `PROJECT_SPEC.md`. The local Git repository was initialized on `main`.
