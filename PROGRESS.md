@@ -1,5 +1,11 @@
 # SAVI progress
 
+## EasyOrders webhook intake · December 10, 2026
+
+The local Worker imports store-scoped orders into the existing Orders dashboard. Concurrent retries share a deterministic order key and transaction receipt. Status notifications retrieve the authoritative store order, and older revisions cannot overwrite newer ones. Imported orders are read-only in this phase. Assignment, duplicate review, combined WhatsApp delivery and physical NFC acceptance remain open. [Operator guide](docs/easyorders-intake.md)
+
+TypeScript, the frontend production build, the Worker dry run, 31 browser and Worker tests, and 27 Auth/Firestore emulator cases passed. A focused rerun also exercised status reconciliation with a simulated provider response. Cloudflare reports that the configured production Worker does not exist in the connected account. Production registration, migration, deployment and live smoke tests are pending. The source rollback point is `ed8e65d`.
+
 ## Shared wallet modes and theme · December 7, 2026
 
 Profile and Recovery share a Current Mode card and confirmation dialog. Switching keeps the same QR address, saved data, and publication status. The Worker applies the shared contact visibility settings before returning the Lost Mode card. Already-published legacy Lost Mode cards keep their recovery contacts until the owner switches modes. The recovery contact route now opens the shared contact editor. The optional recovery message and the approved profile emblem remain available.

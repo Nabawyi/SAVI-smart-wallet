@@ -1,6 +1,10 @@
 import { BackendUnavailable } from './backendDiagnostics';
 
 export interface Env {
+  EASYORDERS_STORE_ID?: string;
+  EASYORDERS_WEBHOOK_SECRET?: string;
+  EASYORDERS_STATUS_SECRET?: string;
+  EASYORDERS_READ_API_KEY?: string;
   PUBLIC_CARD_LIMIT?: { limit(input: { key: string }): Promise<{ success: boolean }> };
   FIREBASE_PROJECT_ID?: string;
   FIREBASE_CLIENT_EMAIL?: string;

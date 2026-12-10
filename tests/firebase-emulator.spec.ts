@@ -2021,3 +2021,43 @@ test('Order search combines delivery and activation filters and continues at an 
   expect(last.nextCursor).toBeNull();
   expect(new Set([...start.orders,...last.orders].map(o=>o.id))).toEqual(created);
 });
+
+test('EasyOrders intake authenticates before access and persists concurrent deliveries exactly once', async () => {
+  const db = emulatorDb();
+  const api = createApi(undefined, () => db);
+  const store = randomUUID();
+  const external = randomUUID();
+  const secret = randomUUID();
+  const env = { EASYORDERS_STORE_ID: store, EASYORDERS_WEBHOOK_SECRET: secret };
+  const payload = { id: external, store_id: store, updated_at: '2026-01-01T00:00:00.123456Z',
+    status: 'pending', full_name: 'Emulator Fixture', cart_items: [{ product_id: randomUUID(), quantity: 2 }] };
+  const deliver = (body: object, credential: string = secret) => api(new Request('https://example.test/api/webhooks/easyorders', {
+    method: 'POST', headers: { 'Content-Type': 'application/json', secret: credential }, body: JSON.stringify(body),
+  }), env);
+  expect((await deliver(payload, 'wrong')).status).toBe(403);
+  expect((await deliver({ ...payload, store_id: randomUUID() })).status).toBe(403);
+  const responses = await Promise.all([deliver(payload), deliver(payload)]);
+  expect(responses.map(r => r.status)).toEqual([200, 200]);
+  const { digest } = await import('../worker/src/orderState');
+  const id = await digest(JSON.stringify(['easyorders', store, external]));
+  expect(await db.read('orders', id)).toMatchObject({ version: 1, walletIds: [], easyOrders: { status: 'pending' } });
+  expect((await deliver({ ...payload, updated_at: '2026-01-01T00:00:00.123457Z', status: 'paid' })).status).toBe(200);
+  expect((await deliver({ ...payload, updated_at: '2026-01-01T00:00:00.123455Z' })).status).toBe(200);
+  expect(await db.read('orders', id)).toMatchObject({ version: 2, walletIds: [], easyOrders: { status: 'paid' } });
+  expect((await deliver({ event_type: 'order-status-update', order_id: external, old_status: 'pending', new_status: 'paid' })).status).toBe(503);
+  const notification = new Request('https://example.test/api/webhooks/easyorders', {
+    method: 'POST', headers: { 'Content-Type': 'application/json', secret },
+    body: JSON.stringify({ event_type: 'order-status-update', order_id: external, old_status: 'paid', new_status: 'processing' }),
+  });
+  const originalFetch = globalThis.fetch;
+  const apiKey = randomUUID();
+  globalThis.fetch = (input, options) => {
+    if (String(input) !== 'https://api.easy-orders.net/api/v1/external-apps/orders/' + external) return originalFetch(input, options);
+    expect(new Headers(options?.headers).get('Api-Key')).toBe(apiKey);
+    return Promise.resolve(Response.json({ ...payload, updated_at: '2026-01-02T00:00:00Z', status: 'delivered' }));
+  };
+  try {
+    expect((await api(notification, { ...env, EASYORDERS_READ_API_KEY: apiKey })).status).toBe(200);
+    expect(await db.read('orders', id)).toMatchObject({ version: 3, delivery: 'preparing', easyOrders: { status: 'delivered' } });
+  } finally { globalThis.fetch = originalFetch; }
+});

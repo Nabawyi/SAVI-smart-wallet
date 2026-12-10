@@ -86,7 +86,7 @@ function Detail({ id }: { id: string }) {
       setPending(false);
     }
   }
-  const canLink = !!order && !closedDelivery(order.delivery) && order.wallets.length < maxOrderWallets;
+  const canLink = !!order && !order.imported && !closedDelivery(order.delivery) && order.wallets.length < maxOrderWallets;
   useEffect(() => {
     if (canLink && hash === '#link-wallet') {
       linkSection.current?.scrollIntoView({ block: 'start' });
@@ -94,7 +94,7 @@ function Detail({ id }: { id: string }) {
     }
   }, [canLink, hash]);
   if (!order || readError) return <AdminStatus error={readError} retry={() => void load()} />;
-  const closed = closedDelivery(order.delivery);
+  const closed = !!order.imported || closedDelivery(order.delivery);
   const selected = choice?.version === order.version ? choice.delivery : order.delivery;
   const date = new Intl.DateTimeFormat(i18n.resolvedLanguage,{ dateStyle:'medium', timeStyle:'short' });
   function walletAction(action: string, wallet: Pick<LinkedWallet,'id'|'pinVersion'>, version: number, extra: object = {}) {
@@ -110,6 +110,11 @@ function Detail({ id }: { id: string }) {
       <OrderForm initial={edit} locked={edit.wallets.some(w => w.pinStatus !== 'notIssued')} pending={pending} error={error}
         save={({ customer, phone, email, notes }) => void run('',{ customer, phone, email, notes, version: edit.version })} />
     </Modal>}
+    {order.imported && <section className="admin-panel"><h2>{t('orders.easyOrders')}</h2>
+      <p>{t('orders.intakeOnly')}</p>
+      <p>{t('orders.providerStatus')} <bdi>{order.imported.status}</bdi></p>
+      <ul>{order.imported.items.map((item, index) => <li key={index}><bdi>{item.name}</bdi> <bdi>{item.variant}</bdi> &times; {item.quantity}</li>)}</ul>
+    </section>}
     <div className="admin-order-grid">
       <section className="admin-panel">
         <div className="admin-page-heading"><h2>{t('orders.purchase')}</h2>

@@ -6,7 +6,7 @@ export function invalid(): never {
   throw new ApiError('BAD_REQUEST');
 }
 
-export async function readJson(request: Request, limit = 16_384) {
+export async function readJson(request: Pick<Request, 'headers' | 'body'>, limit = 16_384) {
   if (request.headers.get('Content-Type')?.split(';')[0]?.trim().toLowerCase() !== 'application/json') {
     throw new ApiError('UNSUPPORTED_MEDIA_TYPE');
   }

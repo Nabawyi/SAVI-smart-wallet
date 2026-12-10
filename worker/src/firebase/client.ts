@@ -10,6 +10,7 @@ import type { OrderDocument } from './models';
 import type { OrderCounts } from '../../../shared/orders';
 
 interface Collections {
+  webhookEvents: { orderId: string; eventType: string; outcome: string; revision: string; createdAt: string };
   orders: OrderDocument;
   orderTotals: OrderCounts;
   orderReleases: { orderId: string; walletId: string; administratorUid: string; pinVersion: number; createdAt: string };
@@ -35,12 +36,13 @@ type Document = { name: string; fields?: Fields };
 type RestError = { error?: { status?: string } };
 
 const fields = {
+  webhookEvents: ['orderId','eventType','outcome','revision','createdAt'],
   users: ['uid', 'accountEmail', 'fullName', 'professionalTitle', 'bio', 'phone', 'whatsapp', 'publicEmail', 'website', 'socialLinks', 'personalVersion', 'recoveryVersion',
     'recoveryName', 'recoveryPhone', 'recoveryWhatsapp', 'hiddenPersonalContacts', 'hiddenRecoveryContacts', 'rewardEnabled', 'rewardMessage', 'preferredLanguage', 'createdAt', 'updatedAt'],
   wallets: ['publicId', 'ownerUid', 'lifecycleStatus', 'isEnabled', 'mode', 'publishedMode', 'sharedLostProfile', 'modeVersion',
     'batchId', 'batchLabel', 'pinStatus', 'pinVersion', 'orderId', 'sentVersion', 'sentBy', 'sentChannel', 'sentAt', 'createdAt', 'activatedAt', 'updatedAt'],
   activationSecrets: ['pinVerifier', 'consumed', 'generatedAt', 'consumedAt', 'failedAttempts', 'lockedUntil'],
-  orders: ['id','reference','customer','phone','email','notes','delivery','walletIds','version','createdAt','updatedAt','createdBy','updatedBy','counts','filterKeys'],
+  orders: ['id','reference','customer','phone','email','notes','delivery','walletIds','version','createdAt','updatedAt','createdBy','updatedBy','counts','filterKeys','easyOrders'],
   orderTotals: ['awaitingDelivery','awaitingPin','sent','activated'],
   orderReleases: ['orderId','walletId','administratorUid','pinVersion','createdAt'],
   admins: ['uid', 'createdAt'],

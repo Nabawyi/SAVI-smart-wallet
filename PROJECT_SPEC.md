@@ -1107,6 +1107,10 @@ The local Worker adds authoritative Firebase account checks and a public card ra
 
 The administrator can record an external purchase reference, private purchaser contact and manual delivery state, link multiple generated wallets after QR preview, issue one PIN per eligible delivered wallet, prepare bilingual external drafts and explicitly confirm sending. Reuse the original permanent QR, verified-account activation, wallet-bound verifier, rate limits and authoritative owner. Recovering a cancelled or returned unactivated wallet requires explicit physical custody confirmation and atomic withdrawal of its PIN. Activated returns go to support. Customer profiles and storefront operation remain independent. Scope and founder workflow are defined in the [administrator guide](docs/admin-order-activation-workflow.md).
 
+## EasyOrders integration
+
+The EasyOrders extension adds a store-specific webhook adapter to the existing Worker and private Orders dashboard. The first integration phase imports orders and synchronizes provider status. Existing wallet generation, ownership and public card lookups continue to work independently of the order provider. [Integration setup and phase boundaries](docs/easyorders-intake.md)
+
 ## Approved customer and finder design update
 
 My Profile, Recovery, Preview, and both activated QR modes use the original SAVI mark, established English and Arabic typography, off-white backgrounds, deep burgundy actions, and black and silver navigation. Profile uses a decorative rounded-square person icon in the customer area and the public card. The authenticated navigation keeps Profile, Recovery, and Preview fixed at the bottom on mobile and desktop. Account management and recovery editing open focused screens. Preview reads the selected wallet’s current anonymous card response.

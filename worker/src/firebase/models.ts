@@ -4,6 +4,12 @@ import type { WalletMode } from '../../../shared/wallets';
 import type { Channel, Delivery, OrderContact, OrderCounts } from '../../../shared/orders';
 
 export interface OrderDocument extends OrderContact {
+  easyOrders?: {
+    storeId: string; externalId: string; status: string; revision: string; orderedAt: string;
+    alternatePhone: string; governorate: string; city: string; address: string;
+    total: number | null; shipping: number | null; payment: string;
+    items: { lineId: string; productId: string; variantId: string; sku: string; name: string; variant: string; quantity: number }[];
+  };
   id: string;
   delivery: Delivery;
   walletIds: string[];

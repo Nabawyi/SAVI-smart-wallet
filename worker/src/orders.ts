@@ -63,7 +63,8 @@ async function details(db: Firestore, id: string): Promise<OrderDetails> {
     const order = await readOrder(read, id);
     const { reference, customer, phone, email, notes, delivery, version, createdAt, updatedAt } = order;
     const wallets = await orderWallets({ read, readBatch }, order);
-    return { writes: [], result: { id, reference, customer, phone, email, notes, delivery, version, createdAt, updatedAt, wallets } };
+    const imported = order.easyOrders && { status: order.easyOrders.status, items: order.easyOrders.items.map(({ name, variant, quantity }) => ({ name, variant, quantity })) };
+    return { writes: [], result: { ...(imported && { imported }), id, reference, customer, phone, email, notes, delivery, version, createdAt, updatedAt, wallets } };
   });
 }
 
@@ -73,7 +74,7 @@ async function edit(db: Firestore, id: string, body: unknown, uid: string) {
   if ('delivery' in input && Object.keys(input).length !== 2) return invalid();
   return db.transact(async (read, readBatch) => {
     const order = await readOrder(read, id, version(input.version));
-    if (closedDelivery(order.delivery)) conflict();
+    if (order.easyOrders || closedDelivery(order.delivery)) conflict();
     if (changes.delivery && order.delivery === 'delivered' && !closedDelivery(changes.delivery)) conflict();
     if (!changes.delivery && order.walletIds.length) {
       const wallets = await orderWallets({ read, readBatch }, order);
@@ -96,6 +97,7 @@ async function changeWallet(db: Firestore, id: string, action: string, body: unk
   if (action === 'confirm-sent' && channel !== 'whatsapp' && channel !== 'email') return invalid();
   return db.transact(async (read, readBatch) => {
     const order = await readOrder(read, id, version(input.version));
+    if (order.easyOrders) conflict();
     const wallet = await read('wallets', walletId);
     if (!wallet || wallet.publicId !== walletId) throw new ApiError('NOT_FOUND');
     if ((wallet.pinVersion ?? 0) !== pinVersion) conflict();
