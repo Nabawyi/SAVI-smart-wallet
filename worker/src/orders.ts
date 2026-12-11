@@ -1,3 +1,4 @@
+import { prepareOrderDelivery } from './orderDelivery';
 import { closedDelivery, deliveryStates, maxOrderWallets, orderIdPattern, orderStates } from '../../shared/orders';
 import type { Delivery, OrderDetails, OrderRow } from '../../shared/orders';
 import { normalizeContactEmail, normalizeProfilePhone, normalizeProfileText } from '../../shared/profile';
@@ -137,7 +138,7 @@ async function changeWallet(db: Firestore, id: string, action: string, body: unk
   });
 }
 
-export const orderPath = /^\/api\/admin\/orders(?:\/(search|summary|[a-f0-9]{32})(?:\/(assign-imported|link|release|confirm-sent|generate-pin|regenerate-pin|delivery-pin))?)?$/;
+export const orderPath = /^\/api\/admin\/orders(?:\/(search|summary|[a-f0-9]{32})(?:\/(prepare-delivery|assign-imported|link|release|confirm-sent|generate-pin|regenerate-pin|delivery-pin))?)?$/;
 export function orderMethod(match: RegExpExecArray, method: string) {
   if (match[1] === 'summary') return 'GET';
   if (match[1] && orderIdPattern.test(match[1]) && !match[2]) return method === 'PATCH' ? 'PATCH' : 'GET';
@@ -155,6 +156,10 @@ export async function orderRoute(db: Firestore, match: RegExpExecArray, request:
   const id = orderId(target);
   if (!action) return edit(db, id, body, uid);
   if (action === 'assign-imported') return assignImportedWallet(db, id, body, uid, secret, deliveryKey);
+  if (action === 'prepare-delivery') {
+    const input = exactObject(body, ['version']);
+    return prepareOrderDelivery(db, id, version(input.version), secret, deliveryKey);
+  }
   if (action === 'delivery-pin') {
     const input = exactObject(body, ['version', 'walletId', 'pinVersion']);
     const walletId = walletIdentifier(input.walletId);
