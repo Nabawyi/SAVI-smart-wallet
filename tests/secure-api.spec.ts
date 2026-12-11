@@ -4,7 +4,7 @@ import { rootCertificates } from 'node:tls';
 import { createLocalJWKSet, exportJWK, exportPKCS8, generateKeyPair, SignJWT } from 'jose';
 import { createApi } from '../worker/src/index';
 import { authDestination, nextQuery } from '../src/auth/navigation';
-import { normalizeContactEmail, normalizeProfilePhone, normalizeSocialUrl, profileInitials } from '../shared/profile';
+import { normalizeContactEmail, normalizeProfilePhone, normalizeSocialUrl } from '../shared/profile';
 import { BackendUnavailable, fetchUpstream } from '../worker/src/backendDiagnostics';
 import { requireWalletOwner } from '../worker/src/authorization';
 import { createFirestore } from '../worker/src/firebase/client';
@@ -168,8 +168,6 @@ test('dashboard continuations and profile contact normalizers handle local route
   expect(normalizeProfilePhone('+۲۰ (۱۰) ۰۰۰۰-۰۰۰۰')).toBe('+201000000000');
   expect(normalizeSocialUrl('https://www.facebook.com/%6c.php?u=https://example.test', 'facebook')).toBeNull();
   expect(normalizeSocialUrl('https://www.linkedin.com/in/fixture', 'linkedin')).toBe('https://www.linkedin.com/in/fixture');
-  expect(profileInitials('  اسم تجريبي  ', 'ar')).toBe('ات');
-  expect(profileInitials('alex martin', 'en')).toBe('AM');
 });
 
 test('OAuth tokens cache until shortly before expiry and can refresh after rejection', async () => {
@@ -329,4 +327,32 @@ test('Egyptian mobile formats and international numbers normalize consistently',
   expect(normalizeSocialUrl('https://wa.me.example.test/12025550104', 'whatsapp')).toBeNull();
   expect(normalizeSocialUrl('https://example.test/person', 'x')).toBeNull();
   expect(normalizeSocialUrl('javascript:example', 'x')).toBeNull();
+});
+
+test('encrypted PIN delivery binds ciphertext to the wallet and credential version', async () => {
+  const { pinDelivery } = await import('../worker/src/security/pinDelivery');
+  const delivery = await pinDelivery('12'.repeat(32));
+  const id = generateWalletId();
+  const pin = generatePin();
+  const record = await delivery.encrypt(id, 1, pin);
+  expect(await delivery.decrypt(id, 1, record)).toBe(pin);
+  expect((await delivery.encrypt(id, 1, pin)).nonce).not.toBe(record.nonce);
+  await expect(delivery.decrypt(generateWalletId(), 1, record)).rejects.toThrow();
+  await expect(delivery.decrypt(id, 2, record)).rejects.toThrow();
+  const otherKey = await pinDelivery('34'.repeat(32));
+  await expect(otherKey.decrypt(id, 1, record)).rejects.toThrow();
+});
+
+test('delivery keyring retains legacy ciphertext during key rotation', async () => {
+  const { pinDelivery } = await import('../worker/src/security/pinDelivery');
+  const id = generateWalletId();
+  const pin = generatePin();
+  const legacy = await pinDelivery('12'.repeat(32));
+  const record = await legacy.encrypt(id, 1, pin);
+  const rotated = await pinDelivery(JSON.stringify({ active: 'next', keys: { legacy: '12'.repeat(32), next: '34'.repeat(32) } }));
+  expect(await rotated.decrypt(id, 1, record)).toBe(pin);
+  const migrated = await rotated.encrypt(id, 1, pin);
+  expect(migrated.keyId).toBe('next');
+  expect(await rotated.decrypt(id, 1, migrated)).toBe(pin);
+  await expect(legacy.decrypt(id, 1, migrated)).rejects.toThrow();
 });

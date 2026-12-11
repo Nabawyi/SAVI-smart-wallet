@@ -10,6 +10,9 @@ import type { OrderDocument } from './models';
 import type { OrderCounts } from '../../../shared/orders';
 
 interface Collections {
+  orderAssignments: { orderId: string; walletId: string; administratorUid: string; credentialAction?: string; createdAt: string };
+  activationDeliveries: { keyId?: string; ciphertext: string; nonce: string; pinVersion: number; updatedAt: string };
+  webhookEvents: { orderId: string; eventType: string; outcome: string; revision: string; createdAt: string };
   orders: OrderDocument;
   orderTotals: OrderCounts;
   orderReleases: { orderId: string; walletId: string; administratorUid: string; pinVersion: number; createdAt: string };
@@ -35,12 +38,15 @@ type Document = { name: string; fields?: Fields };
 type RestError = { error?: { status?: string } };
 
 const fields = {
+  orderAssignments: ['orderId', 'walletId', 'administratorUid', 'credentialAction', 'createdAt'],
+  activationDeliveries: ['keyId', 'ciphertext', 'nonce', 'pinVersion', 'updatedAt'],
+  webhookEvents: ['orderId','eventType','outcome','revision','createdAt'],
   users: ['uid', 'accountEmail', 'fullName', 'professionalTitle', 'bio', 'phone', 'whatsapp', 'publicEmail', 'website', 'socialLinks', 'personalVersion', 'recoveryVersion',
     'recoveryName', 'recoveryPhone', 'recoveryWhatsapp', 'hiddenPersonalContacts', 'hiddenRecoveryContacts', 'rewardEnabled', 'rewardMessage', 'preferredLanguage', 'createdAt', 'updatedAt'],
-  wallets: ['publicId', 'ownerUid', 'lifecycleStatus', 'isEnabled', 'mode', 'publishedMode', 'modeVersion',
+  wallets: ['publicId', 'ownerUid', 'lifecycleStatus', 'isEnabled', 'mode', 'publishedMode', 'sharedLostProfile', 'modeVersion',
     'batchId', 'batchLabel', 'pinStatus', 'pinVersion', 'orderId', 'sentVersion', 'sentBy', 'sentChannel', 'sentAt', 'createdAt', 'activatedAt', 'updatedAt'],
   activationSecrets: ['pinVerifier', 'consumed', 'generatedAt', 'consumedAt', 'failedAttempts', 'lockedUntil'],
-  orders: ['id','reference','customer','phone','email','notes','delivery','walletIds','version','createdAt','updatedAt','createdBy','updatedBy','counts','filterKeys'],
+  orders: ['id','reference','customer','phone','email','notes','delivery','walletIds','version','createdAt','updatedAt','createdBy','updatedBy','counts','filterKeys','easyOrders'],
   orderTotals: ['awaitingDelivery','awaitingPin','sent','activated'],
   orderReleases: ['orderId','walletId','administratorUid','pinVersion','createdAt'],
   admins: ['uid', 'createdAt'],
@@ -133,11 +139,12 @@ export function createFirestore(project: string, accessToken: (invalidToken?: st
     return document ? decodeFields(document.fields) as unknown as Collections[C] : null;
   }
 
-  async function readPublicProfile(uid: string, section: ProfileSection) {
+  async function readPublicProfile(uid: string, section: ProfileSection | 'sharedRecovery') {
     reference(root, 'users', uid);
     const paths = section === 'personal'
       ? ['uid', 'fullName', 'professionalTitle', 'bio', 'phone', 'whatsapp', 'publicEmail', 'website', 'socialLinks', 'hiddenPersonalContacts']
-      : ['uid', 'recoveryPhone', 'recoveryWhatsapp', 'rewardMessage', 'hiddenRecoveryContacts'];
+      : section === 'sharedRecovery' ? ['uid', 'phone', 'whatsapp', 'publicEmail', 'hiddenPersonalContacts', 'rewardMessage']
+        : ['uid', 'recoveryPhone', 'recoveryWhatsapp', 'rewardMessage', 'hiddenRecoveryContacts'];
     const search = new URLSearchParams(paths.map((field) => ['mask.fieldPaths', field]));
     const doc = await call<Document>(`/users/${encodeURIComponent(uid)}?${search}`, undefined, true);
     return doc ? decodeFields(doc.fields) : null;

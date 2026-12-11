@@ -38,16 +38,18 @@ function DashboardShell() {
   const target = selection?.key === key ? selection.id : walletPath?.[1] ?? params.get('wallet') ?? selection?.id ?? '';
   const query = walletIdPattern.test(target) ? `?wallet=${target}` : '';
   return <div className="shell customer-shell">
-    <nav className="customer-nav" aria-label={t('dashboard.navigation')}>
-      {navigation.map(({ path, label, icon: Icon }) => {
-        const active = pathname === path || pathname.startsWith(path + '/') || (pathname === '/dashboard' && path.endsWith('/profile'));
-        return <Link key={path} to={path + query} aria-current={active ? 'page' : undefined}>
-          <span className="customer-nav-icon"><Icon size={21} aria-hidden="true" /></span>
-          <span>{t(label)}</span>
-        </Link>;
-      })}
-    </nav>
     <div className="customer-main"><WalletSelection.Provider value={setSelected}><Outlet /></WalletSelection.Provider></div>
+    <nav className="customer-nav" aria-label={t('dashboard.navigation')}>
+      <div className="customer-nav-links">
+        {navigation.map(({ path, label, icon: Icon }) => {
+          const active = pathname === path || pathname.startsWith(path + '/') || (pathname === '/dashboard' && path.endsWith('/profile'));
+          return <Link key={path} to={path + query} aria-current={active ? 'page' : undefined}>
+            <span className="customer-nav-icon"><Icon size={21} aria-hidden="true" /></span>
+            <span>{t(label)}</span>
+          </Link>;
+        })}
+      </div>
+    </nav>
   </div>;
 }
 

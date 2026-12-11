@@ -12,7 +12,7 @@ export type PublicCard =
   | { state: Exclude<CardState, 'activated'> }
   | { state: 'activated'; mode?: undefined }
   | { state: 'activated'; mode: 'personal'; profile: Partial<PersonalProfile> }
-  | { state: 'activated'; mode: 'lost'; profile?: Partial<RecoveryProfile> };
+  | { state: 'activated'; mode: 'lost'; profile?: Partial<Pick<RecoveryProfile, 'recoveryPhone' | 'recoveryWhatsapp' | 'rewardMessage'> & Pick<PersonalProfile, 'publicEmail'>> };
 export const activationStates = ['ready', 'pendingPin', 'unavailable', 'disabled', 'claimed', 'missing', 'activated'] as const;
 export type ActivationState = typeof activationStates[number];
 

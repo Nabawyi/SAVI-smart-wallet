@@ -141,12 +141,13 @@ export async function saveProfile(db: Firestore, uid: string, section: ProfileSe
     if (id) {
       const wallet = await requireWalletOwner({ uid }, id, { read });
       const current = ownedWalletSummary(wallet);
-      const mode = section === 'personal' ? 'personal' : 'lost';
-      if (!current.isEnabled || wallet.mode !== mode || current.modeVersion !== modeVersion) throw new ApiError('CONFLICT');
+      if (!current.isEnabled || (section === 'recovery' && wallet.mode !== 'lost')
+        || current.modeVersion !== modeVersion) throw new ApiError('CONFLICT');
       if (section === 'recovery' && !result.readiness.recovery) return invalid();
       publishedWallet = current;
       if (!current.profilePublished) {
-        const data = { publishedMode: current.mode, modeVersion: current.modeVersion + 1 };
+        const data = { publishedMode: current.mode, modeVersion: current.modeVersion + 1,
+          ...(section === 'personal' && current.mode === 'lost' && { sharedLostProfile: true }) };
         walletWrites.push({ kind: 'patch', collection: 'wallets', id, data, serverTimes: ['updatedAt'] });
         publishedWallet = ownedWalletSummary({ ...wallet, ...data });
       }

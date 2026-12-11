@@ -1,5 +1,25 @@
 # SAVI progress
 
+## Phase 2 work in progress · December 11, 2026
+
+Local changes add optional AES-GCM activation delivery storage with an independent Worker key. Issuance writes ciphertext in the same transaction as its verifier. The administrator delivery endpoint checks order eligibility, wallet ownership, credential version and the current verifier before disclosure. TypeScript passed. Imported orders can now link an existing wallet with an encrypted issued PIN, preserve its credential, record an assignment audit, and prepare a single-wallet WhatsApp draft. TypeScript, the build and 32 browser/Worker cases passed. The full emulator run recorded 27 passing cases and a concurrent webhook receipt conflict. Receipt recovery was fixed and both focused intake and assignment cases passed afterward. Legacy PIN entry and confirmed reissue are now connected to assignment, with transactional attempt limits and credential audit actions. The encryption secret accepts an active-key ring retaining legacy keys. TypeScript, the build, 33 browser/Worker tests and two focused emulator cases passed after these changes. Duplicate review, controlled bulk re-encryption, combined messages, settings and full workflow acceptance remain incomplete. Production deployment remains pending.
+
+## EasyOrders webhook intake · December 10, 2026
+
+The local Worker imports store-scoped orders into the existing Orders dashboard. Concurrent retries share a deterministic order key and transaction receipt. Status notifications retrieve the authoritative store order, and older revisions cannot overwrite newer ones. Imported orders are read-only in this phase. Assignment, duplicate review, combined WhatsApp delivery and physical NFC acceptance remain open. [Operator guide](docs/easyorders-intake.md)
+
+TypeScript, the frontend production build, the Worker dry run, 31 browser and Worker tests, and 27 Auth/Firestore emulator cases passed. A focused rerun also exercised status reconciliation with a simulated provider response. Cloudflare reports that the configured production Worker does not exist in the connected account. Production registration, migration, deployment and live smoke tests are pending. The source rollback point is `ed8e65d`.
+
+## Shared wallet modes and theme · December 7, 2026
+
+Profile and Recovery share a Current Mode card and confirmation dialog. Switching keeps the same QR address, saved data, and publication status. The Worker applies the shared contact visibility settings before returning the Lost Mode card. Already-published legacy Lost Mode cards keep their recovery contacts until the owner switches modes. The recovery contact route now opens the shared contact editor. The optional recovery message and the approved profile emblem remain available.
+
+Dark is the default. The header theme toggle stores the preference in each browser and applies it before the app renders. The customer workspace, forms, dialogs, preview, and public cards use the same theme tokens in English and Arabic.
+
+TypeScript, both Vite builds, all 31 browser and Worker cases, all 26 Firebase emulator cases, and the DEV dry run passed. The compiled Worker passed ten API route checks. Enforced CSP and local QR exports passed in Brave, Edge, Chrome, Firefox, and WebKit. The scan found zero configured private values across 161 release files. The repository has no lint script.
+
+Cloudflare version `79b98970-c38d-45bc-a5c5-dd0a1e4eec5b` serves 100% of SAVI DEV traffic from commit `4eaee84`. The preceding version `35508f15-2fbd-423b-afba-1d6a06ddaee6` is the rollback reference. Hosted checks matched the released assets and verified health, CSP, sign-in, access denials, theme persistence, and Arabic RTL. The hosted mode and QR flow used synthetic wallet responses. The emulator suite exercised actual Worker and Firestore persistence. [SAVI DEV](https://savi-dev.savi-smart-platform.workers.dev/)
+
 ## Phase 1 · Project foundation
 
 Completed locally on 2026-11-28. The approved MVP brief is preserved verbatim in `PROJECT_SPEC.md`. The local Git repository was initialized on `main`.
@@ -343,3 +363,9 @@ TypeScript, both Vite builds, 31 browser and Worker tests, ten compiled Worker r
 The hosted smoke matched the served build, checked health, signed in with the normal test account, and confirmed signed-out profile denial and normal-account administrator denial. The browser checked the English and Arabic navigation, CSP, and the selected wallet’s Personal and Lost Mode pages using synthetic wallet responses. The hosted smoke made no application writes. Owner publication and mode changes were checked with disposable emulator records.
 
 Before and after captures are in `test-results/ux/approved-before-*.png` and `test-results/ux/approved-after-*.png`. Social links use normalized destinations with no configured social OAuth integrations. Physical-device contact handoff and screen-reader acceptance remain open.
+
+### Navigation and SAVI palette refinement · December 4, 2026
+
+The customer navigation stays fixed to the bottom at every viewport size and leaves space for the last controls and mobile safe areas. The customer interface and public cards use the SAVI black, deep burgundy, silver, and off-white palette. A rounded-square profile emblem replaces the initials on My Profile and the Personal Mode card.
+
+TypeScript, the production build, and all 31 browser and Worker tests passed. The focused Auth and Firestore emulator journey verified the fixed footer from 320 to 1440 CSS pixels, Arabic RTL, and access to the last profile row above the bar. The public card palette and emblem were checked in Chromium with a synthetic profile. This refinement is local.

@@ -97,3 +97,7 @@ export async function projectLinkedChange(db: Reader, wallet: WalletDocument, ui
   if (order.id !== wallet.orderId || !order.walletIds.includes(wallet.publicId)) return conflict();
   return projectOrder(db, order, {}, { wallet, uid });
 }
+
+export function activationDeliveryAllowed(order: OrderDocument) {
+  return order.easyOrders ? ['pending', 'confirmed', 'paid', 'processing', 'waiting_for_pickup', 'in_delivery', 'delivered'].includes(order.easyOrders.status) : order.delivery === 'delivered';
+}

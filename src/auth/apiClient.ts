@@ -59,7 +59,7 @@ export function myWallet(id: string, signal: AbortSignal) {
   return authenticatedRequest<OwnedWallet>(`/api/me/wallets/${id}`, { signal });
 }
 
-export function updateWalletMode(id: string, body: { mode: WalletMode; version: number; publish: boolean; recoveryVersion?: number }, signal: AbortSignal) {
+export function updateWalletMode(id: string, body: { mode: WalletMode; version: number } & ({ sharedProfile: true } | { publish: false }), signal: AbortSignal) {
   if (!walletIdPattern.test(id)) throw new ApiClientError(400, 'BAD_REQUEST');
   return authenticatedRequest<OwnedWallet>(`/api/me/wallets/${id}/mode`, { method: 'PATCH', body, signal });
 }
@@ -72,7 +72,7 @@ export function myProfile(signal: AbortSignal) {
   return authenticatedRequest<ProfileView>('/api/me/profile', { signal });
 }
 
-export function updateProfile<T extends ProfileSection>(section: T, body: ProfileSections[T] & { version: number; publication?: { walletId: string; modeVersion: number } }, signal: AbortSignal) {
+export function updateProfile<T extends ProfileSection>(section: T, body: Partial<ProfileSections[T]> & { version: number; publication?: { walletId: string; modeVersion: number } }, signal: AbortSignal) {
   return authenticatedRequest<ProfileView & { publishedWallet?: OwnedWallet }>(`/api/me/profile/${section}`, { method: 'PATCH', body, signal });
 }
 
