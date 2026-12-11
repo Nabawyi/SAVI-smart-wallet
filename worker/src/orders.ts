@@ -68,7 +68,7 @@ async function details(db: Firestore, id: string): Promise<OrderDetails> {
     const { reference, customer, phone, email, notes, delivery, version, createdAt, updatedAt } = order;
     const wallets = await orderWallets({ read, readBatch }, order);
     const imported = order.easyOrders && { status: order.easyOrders.status, items: order.easyOrders.items.map(({ name, variant, quantity }) => ({ name, variant, quantity })) };
-    return { writes: [], result: { ...(imported && { imported }), id, reference, customer, phone, email, notes, delivery, version, createdAt, updatedAt, wallets } };
+    return { writes: [], result: { ...(imported && { imported }), ...(order.review && { review: { pending: order.review.pending, related: order.review.related, reason: order.review.reason } }), id, reference, customer, phone, email, notes, delivery, version, createdAt, updatedAt, wallets } };
   });
 }
 
@@ -138,7 +138,7 @@ async function changeWallet(db: Firestore, id: string, action: string, body: unk
   });
 }
 
-export const orderPath = /^\/api\/admin\/orders(?:\/(search|summary|[a-f0-9]{32})(?:\/(prepare-delivery|assign-imported|link|release|confirm-sent|generate-pin|regenerate-pin|delivery-pin))?)?$/;
+export const orderPath = /^\/api\/admin\/orders(?:\/(search|summary|[a-f0-9]{32})(?:\/(review|prepare-delivery|assign-imported|link|release|confirm-sent|generate-pin|regenerate-pin|delivery-pin))?)?$/;
 export function orderMethod(match: RegExpExecArray, method: string) {
   if (match[1] === 'summary') return 'GET';
   if (match[1] && orderIdPattern.test(match[1]) && !match[2]) return method === 'PATCH' ? 'PATCH' : 'GET';
@@ -156,6 +156,16 @@ export async function orderRoute(db: Firestore, match: RegExpExecArray, request:
   const id = orderId(target);
   if (!action) return edit(db, id, body, uid);
   if (action === 'assign-imported') return assignImportedWallet(db, id, body, uid, secret, deliveryKey);
+  if (action === 'review') {
+    const input = exactObject(body, ['version', 'decision']);
+    if (input.decision !== 'approve' && input.decision !== 'dismiss') return invalid();
+    return db.transact(async (read, readBatch) => {
+      const order = await readOrder(read, id, version(input.version));
+      if (!order.review?.pending) conflict();
+      const review = { ...order.review, pending: false, decision: String(input.decision), decidedBy: uid };
+      return { writes: await projectOrder({ read, readBatch }, order, { review }, { uid }), result: { id } };
+    });
+  }
   if (action === 'prepare-delivery') {
     const input = exactObject(body, ['version']);
     return prepareOrderDelivery(db, id, version(input.version), secret, deliveryKey);

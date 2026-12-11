@@ -387,6 +387,10 @@
     "confirmReissue": "Replace the activation code and invalidate the previous code",
     "activationMessage": "Activation message",
     "combinedMessage": "Hello {{customer}}\n\nThank you for choosing SAVI.\n\nYour wallet IDs and activation codes\n\n{{wallets}}\n\nScan each card QR or tap NFC with a compatible phone, then enter its code. Keep the codes private.\n\nSAVI Team",
+    "reviewTitle": "Potential duplicate order",
+    "approveOrder": "Approve order",
+    "dismissDuplicate": "Dismiss duplicate warning",
+    "relatedOrder": "View related order",
     "linkWhatsApp": "Link & Open WhatsApp",
     "intakeOnly": "Imported order. Wallet assignment for EasyOrders is pending.",
     "providerStatus": "Store status",
@@ -419,6 +423,7 @@
       "returned": "Returned"
     },
     "states": {
+      "needsReview": "Needs review",
       "awaitingDelivery": "Awaiting delivery",
       "awaitingPin": "Awaiting PIN issuance",
       "issued": "PIN issued, sending not confirmed",

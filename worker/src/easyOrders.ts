@@ -1,3 +1,4 @@
+import { duplicateReview } from './duplicateReview';
 import { FirestoreError } from './firebase/client';
 import { normalizeContactEmail, normalizeProfilePhone, normalizeProfileText } from '../../shared/profile';
 import type { Env } from './env';
@@ -93,7 +94,10 @@ export async function receiveEasyOrders(request: Request, env: Env, connect: () 
     if (fresh) {
       const initial = { id, reference: externalId, walletIds: [], delivery: 'preparing' as const, createdBy: 'easyorders', ...contact };
       const baseline: OrderDocument = prior || { ...initial, version: 0, counts: emptyCounts(), filterKeys: [], updatedBy: '', createdAt: '', updatedAt: '' };
-      const changes = { ...(prior ? contact : initial), easyOrders: source };
+      const duplicate = !prior ? await duplicateReview(read, source, contact.phone, id) : undefined;
+      if (duplicate) writes.push(...duplicate.writes);
+      const review = duplicate && { pending: !!duplicate.related.length || !!duplicate.saturated, related: duplicate.related, reason: duplicate.saturated ? 'capacity' : 'similarOrder' };
+      const changes = { ...(prior ? contact : initial), easyOrders: source, ...(review && { review }) };
       writes.push(...await projectOrder({ read, readBatch }, baseline, changes, { create: !prior, uid: 'easyorders' }));
     }
     writes.push({ kind: 'create', collection: 'webhookEvents', id: eventId,

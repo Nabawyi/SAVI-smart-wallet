@@ -4,6 +4,7 @@ import type { WalletMode } from '../../../shared/wallets';
 import type { Channel, Delivery, OrderContact, OrderCounts } from '../../../shared/orders';
 
 export interface OrderDocument extends OrderContact {
+  review?: { pending: boolean; related: string[]; reason: string; decidedBy?: string; decision?: string };
   easyOrders?: {
     storeId: string; externalId: string; status: string; revision: string; orderedAt: string;
     alternatePhone: string; governorate: string; city: string; address: string;

@@ -19,7 +19,7 @@ export async function assignImportedWallet(db: Firestore, id: string, body: unkn
   const outcome = await db.transact<{ error: true } | { pin: string; pinVersion: number; walletId: string }>(async (read, readBatch) => {
     const order = await readOrder(read, id, version);
     const source = order.easyOrders;
-    if (!source || !normalizeProfilePhone(order.phone) || !order.customer ||
+    if (order.review?.pending || !source || !normalizeProfilePhone(order.phone) || !order.customer ||
       !['pending', 'confirmed', 'paid', 'processing', 'waiting_for_pickup'].includes(source.status)) conflict();
     const quantity = source.items.reduce((sum, item) => sum + item.quantity, 0);
     if (!source.items.length || source.items.some(item => !Number.isSafeInteger(item.quantity) || item.quantity < 1) ||

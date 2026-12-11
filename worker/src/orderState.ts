@@ -71,6 +71,7 @@ export async function projectOrder(db: Reader, order: OrderDocument, changes: Pa
     if (wallet.sentChannel) counts.sent++;
   }
   const states = new Set<string>(['', ...wallets.map(w => w.state)]);
+  if (next.review?.pending) states.add('needsReview');
   if (closedDelivery(next.delivery)) states.add(next.delivery);
   if (counts.awaitingDelivery) states.add('awaitingDelivery');
   const tokens = await Promise.all(['', next.reference, next.customer, next.phone, ...folded(next.customer).split(' ')].map(searchToken));

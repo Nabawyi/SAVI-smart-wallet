@@ -85,6 +85,7 @@ function OrderWorkspace({ activation = false }: { activation?: boolean }) {
       <h1>{title}</h1>
       {!activation && <button className="button button-primary" onClick={() => action('new')}><Plus size={18} aria-hidden="true" />{t('orders.create')}</button>}
     </div>
+    {!activation && <nav className="admin-tabs"><Link to="?state=needsReview">{t('orders.states.needsReview')}</Link></nav>}
     {create && <Modal title={t('orders.create')} close={() => action(linkMode ? 'link' : '')} drawer busy={pending}>
       <OrderForm pending={pending} save={save} error={formError} />
     </Modal>}

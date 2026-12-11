@@ -1,5 +1,13 @@
 # SAVI progress
 
+## Customer duplicate review
+
+New webhook imports now compare normalized phones, aggregated product/variant quantities, order times and normalized addresses. Matching orders enter Needs Review and assignment is blocked until an administrator approves or dismisses the warning. Related orders link directly from the order details. Decisions retain the administrator identity on the private order record.
+
+The lookup uses bounded daily signature records with transactional updates. Capacity saturation requires review. Existing imports created before this change require a future backfill to participate in the lookup. Address similarity currently covers spacing and punctuation normalization. The initial windows are 30 minutes and 24 hours. Configuration controls and broader interface acceptance remain pending.
+
+TypeScript, production build and 33 existing browser/Worker tests passed. A disposable Auth/Firestore emulator test verified similar-order detection and approval persistence. Initial emulator startup was unavailable and the test was rerun successfully after starting the services.
+
 ## Continuation from committed delivery backend
 
 Recovered branch head `2d4b76c`, including the committed combined-delivery endpoint. The Orders page now offers a combined, editable activation draft after all required wallets are assigned. It lists wallet identifiers with their respective PINs and provides one WhatsApp action and message copy. The draft is cleared on page exit or order version changes. English and Arabic copy is included.

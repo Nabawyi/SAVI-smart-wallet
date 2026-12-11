@@ -10,6 +10,7 @@ import type { OrderDocument } from './models';
 import type { OrderCounts } from '../../../shared/orders';
 
 interface Collections {
+  duplicateBuckets: { orderIds: string[]; saturated: boolean };
   orderAssignments: { orderId: string; walletId: string; administratorUid: string; credentialAction?: string; createdAt: string };
   activationDeliveries: { keyId?: string; ciphertext: string; nonce: string; pinVersion: number; updatedAt: string };
   webhookEvents: { orderId: string; eventType: string; outcome: string; revision: string; createdAt: string };
@@ -38,6 +39,7 @@ type Document = { name: string; fields?: Fields };
 type RestError = { error?: { status?: string } };
 
 const fields = {
+  duplicateBuckets: ['orderIds', 'saturated'],
   orderAssignments: ['orderId', 'walletId', 'administratorUid', 'credentialAction', 'createdAt'],
   activationDeliveries: ['keyId', 'ciphertext', 'nonce', 'pinVersion', 'updatedAt'],
   webhookEvents: ['orderId','eventType','outcome','revision','createdAt'],
@@ -46,7 +48,7 @@ const fields = {
   wallets: ['publicId', 'ownerUid', 'lifecycleStatus', 'isEnabled', 'mode', 'publishedMode', 'sharedLostProfile', 'modeVersion',
     'batchId', 'batchLabel', 'pinStatus', 'pinVersion', 'orderId', 'sentVersion', 'sentBy', 'sentChannel', 'sentAt', 'createdAt', 'activatedAt', 'updatedAt'],
   activationSecrets: ['pinVerifier', 'consumed', 'generatedAt', 'consumedAt', 'failedAttempts', 'lockedUntil'],
-  orders: ['id','reference','customer','phone','email','notes','delivery','walletIds','version','createdAt','updatedAt','createdBy','updatedBy','counts','filterKeys','easyOrders'],
+  orders: ['id','reference','customer','phone','email','notes','delivery','walletIds','version','createdAt','updatedAt','createdBy','updatedBy','counts','filterKeys','easyOrders','review'],
   orderTotals: ['awaitingDelivery','awaitingPin','sent','activated'],
   orderReleases: ['orderId','walletId','administratorUid','pinVersion','createdAt'],
   admins: ['uid', 'createdAt'],

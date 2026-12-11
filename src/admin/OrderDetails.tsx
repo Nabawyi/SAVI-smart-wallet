@@ -92,7 +92,7 @@ function Detail({ id }: { id: string }) {
       setPending(false);
     }
   }
-  const canLink = !!order && !closedDelivery(order.delivery) && order.wallets.length < (order.imported ? order.imported.items.reduce((sum, item) => sum + item.quantity, 0) : maxOrderWallets);
+  const canLink = !!order && !order.review?.pending && !closedDelivery(order.delivery) && order.wallets.length < (order.imported ? order.imported.items.reduce((sum, item) => sum + item.quantity, 0) : maxOrderWallets);
   useEffect(() => {
     if (canLink && hash === '#link-wallet') {
       linkSection.current?.scrollIntoView({ block: 'start' });
@@ -116,6 +116,13 @@ function Detail({ id }: { id: string }) {
       <OrderForm initial={edit} locked={edit.wallets.some(w => w.pinStatus !== 'notIssued')} pending={pending} error={error}
         save={({ customer, phone, email, notes }) => void run('',{ customer, phone, email, notes, version: edit.version })} />
     </Modal>}
+    {order.review?.pending && <section className="admin-panel"><h2>{t('orders.reviewTitle')}</h2>
+      <div className="admin-actions">
+        <button className="button button-primary" disabled={pending} onClick={() => void run('review', { version: order.version, decision: 'approve' })}>{t('orders.approveOrder')}</button>
+        <button className="button button-outline" disabled={pending} onClick={() => void run('review', { version: order.version, decision: 'dismiss' })}>{t('orders.dismissDuplicate')}</button>
+      </div>
+      {order.review.related.map(id => <p key={id}><Link to={'/admin/orders/' + id}>{t('orders.relatedOrder')} <bdi>{id}</bdi></Link></p>)}
+    </section>}
     {order.imported && <section className="admin-panel"><h2>{t('orders.easyOrders')}</h2>
       <p>{order.wallets.length} / {order.imported.items.reduce((sum, item) => sum + item.quantity, 0)}</p>
       <p>{t('orders.providerStatus')} <bdi>{order.imported.status}</bdi></p>

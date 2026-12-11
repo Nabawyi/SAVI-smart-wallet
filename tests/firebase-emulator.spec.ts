@@ -2093,3 +2093,34 @@ test('imported assignment preserves an issued credential and rejects a competing
   const encrypted = await db.read('activationDeliveries', walletId);
   expect(await (await pinDelivery(key)).decrypt(walletId, issued.pinVersion, encrypted!)).toBe(issued.pin);
 });
+
+test('customer duplicate detection serializes similar orders into review', async () => {
+  const db = emulatorDb();
+  const api = createApi(undefined, () => db);
+  const store = randomUUID();
+  const secret = randomUUID();
+  const product = randomUUID();
+  const env = { EASYORDERS_STORE_ID: store, EASYORDERS_WEBHOOK_SECRET: secret };
+  const { digest } = await import('../worker/src/orderState');
+  const ids = [randomUUID(), randomUUID()];
+  const deliver = (externalId: string) => api(new Request('https://example.test/api/webhooks/easyorders', {
+    method: 'POST', headers: { secret, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ id: externalId, store_id: store, created_at: '2026-01-01T10:00:00Z',
+      updated_at: '2026-01-01T10:00:00Z', full_name: 'Emulator Fixture', phone: '01000000000',
+      status: 'confirmed', address: 'Fixture address', cart_items: [{ product_id: product, quantity: 1 }] }),
+  }), env);
+  expect((await deliver(ids[0]!)).status).toBe(200);
+  expect((await deliver(ids[1]!)).status).toBe(200);
+  const first = await digest(JSON.stringify(['easyorders', store, ids[0]]));
+  const second = await digest(JSON.stringify(['easyorders', store, ids[1]]));
+  expect(await db.read('orders', first)).toMatchObject({ review: { pending: false } });
+  expect(await db.read('orders', second)).toMatchObject({ review: { pending: true, related: [first] } });
+  const { orderPath, orderRoute } = await import('../worker/src/orders');
+  const route = '/api/admin/orders/' + second + '/review';
+  await orderRoute(db, orderPath.exec(route)!, new Request('https://example.test' + route, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ version: 1, decision: 'approve' }),
+  }), 'fixture-admin');
+  expect(await db.read('orders', second)).toMatchObject({ review: { pending: false, decision: 'approve', decidedBy: 'fixture-admin' } });
+
+});
