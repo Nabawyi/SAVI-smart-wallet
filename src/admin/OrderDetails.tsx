@@ -61,7 +61,7 @@ function Detail({ id }: { id: string }) {
       request.current?.abort(); mutation.current?.abort();
     };
   },[load]);
-  async function run(action: string, body: object, walletId?: string) {
+  async function run(action: string, body: object, walletId?: string, openWhatsApp = true) {
     if (mutation.current) return;
     const controller = new AbortController();
     mutation.current = controller;
@@ -75,7 +75,7 @@ function Detail({ id }: { id: string }) {
       if (walletId && (action === 'generate-pin' || action === 'regenerate-pin' || action === 'assign-imported')) {
         if (!response.pin || !/^\d{8}$/.test(response.pin) || !Number.isSafeInteger(response.pinVersion)) throw Error();
         setIssued({ walletId, pin: response.pin, pinVersion: response.pinVersion });
-        if (action === 'assign-imported' && order && order.imported?.items.reduce((sum, item) => sum + item.quantity, 0) === 1) {
+        if (openWhatsApp && action === 'assign-imported' && order && order.imported?.items.reduce((sum, item) => sum + item.quantity, 0) === 1) {
           const message = t('orders.message', { customer: order.customer, id: walletId, pin: response.pin });
           const url = draftUrl('whatsapp', order, '', message);
           if (url) window.open(url, '_blank', 'noopener,noreferrer');
@@ -103,8 +103,8 @@ function Detail({ id }: { id: string }) {
   const closed = !!order.imported || closedDelivery(order.delivery);
   const selected = choice?.version === order.version ? choice.delivery : order.delivery;
   const date = new Intl.DateTimeFormat(i18n.resolvedLanguage,{ dateStyle:'medium', timeStyle:'short' });
-  function walletAction(action: string, wallet: Pick<LinkedWallet,'id'|'pinVersion'>, version: number, extra: object = {}) {
-    void run(action,{ version, walletId:wallet.id, pinVersion:wallet.pinVersion, ...extra },wallet.id);
+  function walletAction(action: string, wallet: Pick<LinkedWallet,'id'|'pinVersion'>, version: number, extra: object = {}, openWhatsApp = true) {
+    void run(action,{ version, walletId:wallet.id, pinVersion:wallet.pinVersion, ...extra },wallet.id,openWhatsApp);
   }
   const draftWallet = issued && order.wallets.find(w => w.id === issued.walletId && w.pinVersion === issued.pinVersion && (w.state === 'issued' || !!order.imported));
   return <>
@@ -183,8 +183,8 @@ function Detail({ id }: { id: string }) {
             onClick={() => setConfirmation({ action:'release',wallet,version:order.version })}>{t('orders.release')}</button>}
         </div></article>)}
     </section>
-    {canLink && <div id="link-wallet" ref={linkSection} tabIndex={-1}><LinkWallet key={order.version} pending={pending} imported={!!order.imported} link={(wallet, credential) =>
-      walletAction(order.imported ? 'assign-imported' : 'link',{ id:wallet.publicId,pinVersion:wallet.pinVersion },order.version, credential)} /></div>}
+    {canLink && <div id="link-wallet" ref={linkSection} tabIndex={-1}><LinkWallet key={order.version} pending={pending} imported={!!order.imported} link={(wallet, credential, openWhatsApp) =>
+      walletAction(order.imported ? 'assign-imported' : 'link',{ id:wallet.publicId,pinVersion:wallet.pinVersion },order.version, credential, openWhatsApp)} /></div>}
     {preview && <Modal title={t('admin.previewQr')} close={() => setPreview(undefined)}>
       <QrPreview id={preview.id} lifecycle={preview.activated ? 'activated' : 'unactivated'} />
     </Modal>}

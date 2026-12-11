@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { AdminWallet } from '../../shared/wallets';
+import type { AdminWallet, WalletPage } from '../../shared/wallets';
 import { adminRequest } from '../auth/apiClient';
 import { cardUrl, walletLookup } from '../config/qr';
 import { qrImage } from './qrExport';
@@ -56,8 +56,32 @@ function Scanner({ found, close }: { found: (value: string) => void; close: () =
     <button className="button button-outline" type="button" onClick={close}>{t('admin.close')}</button></div>;
 }
 
-export function LinkWallet({ pending, imported = false, link }: { pending: boolean; imported?: boolean; link: (wallet: AdminWallet, credential?: { originalPin?: string; reissue?: boolean }) => void }) {
+export function LinkWallet({ pending, imported = false, link }: { pending: boolean; imported?: boolean; link: (wallet: AdminWallet, credential?: { originalPin?: string; reissue?: boolean }, openWhatsApp?: boolean) => void }) {
   const { t } = useTranslation();
+  const [available, setAvailable] = useState<AdminWallet[]>([]);
+  const [cursor, setCursor] = useState<string | null>();
+  const [loading, setLoading] = useState(false);
+  const [listError, setListError] = useState(false);
+  const listing = useRef<AbortController | null>(null);
+  async function browse(next?: string) {
+    listing.current?.abort();
+    const controller = new AbortController();
+    listing.current = controller;
+    setLoading(true); setListError(false);
+    try {
+      const params = new URLSearchParams({ filter: 'lifecycleStatus', value: 'unactivated', limit: '25' });
+      if (next) params.set('cursor', next);
+      const page = await adminRequest<WalletPage>('/api/admin/wallets?' + params, { signal: controller.signal });
+      if (!controller.signal.aborted) {
+        const eligible = page.wallets.filter(wallet => wallet.isEnabled && !wallet.orderId &&
+          wallet.lifecycleStatus === 'unactivated' && wallet.pinStatus !== 'consumed');
+        setAvailable(prior => next ? [...new Map([...prior, ...eligible].map(wallet => [wallet.publicId, wallet])).values()] : eligible);
+        setCursor(page.nextCursor);
+      }
+    } catch { if (!controller.signal.aborted) setListError(true); }
+    finally { if (!controller.signal.aborted) setLoading(false); }
+  }
+  useEffect(() => { void browse(); return () => listing.current?.abort(); }, []);
   const [input,setInput] = useState('');
   const [originalPin, setOriginalPin] = useState('');
   const [reissue, setReissue] = useState(false);
@@ -83,7 +107,22 @@ export function LinkWallet({ pending, imported = false, link }: { pending: boole
     } catch { if (!controller.signal.aborted) setError(true); }
   }
   return <section className="admin-panel"><h2>{t('orders.link')}</h2>
-    <form className="form-fields" onSubmit={e => { e.preventDefault(); void lookup(input); }}>
+    <label className="field">{t('orders.availableWallets')}
+      <select value={preview?.wallet.publicId ?? ''} disabled={loading || pending}
+        onChange={event => { if (event.target.value) void lookup(event.target.value); }}>
+        <option value="">{t('orders.chooseWallet')}</option>
+        {available.filter(wallet => !input || wallet.publicId.toLowerCase().includes(input.toLowerCase()) ||
+          wallet.publicId === walletLookup(input)).map(wallet =>
+          <option key={wallet.publicId} value={wallet.publicId}>{wallet.publicId} {wallet.batchLabel}</option>)}
+      </select>
+    </label>
+    <div className="admin-actions">
+      <button className="button button-outline" disabled={loading || pending || !available.length}
+        onClick={() => void lookup(available[0]!.publicId)}>{t('orders.suggestWallet')}</button>
+      {cursor && <button className="button button-outline" disabled={loading} onClick={() => void browse(cursor)}>{t('admin.next')}</button>}
+      {listError && <button className="button button-outline" onClick={() => void browse()}>{t('orders.refresh')}</button>}
+    </div>
+    <form className="form-fields"  onSubmit={e => { e.preventDefault(); void lookup(input); }}>
       <label className="field">{t('orders.lookup')}<input dir="ltr" maxLength={512} autoComplete="off" value={input}
         onChange={e => { clear(); setInput(e.target.value); }} /></label>
       <div className="admin-actions"><button className="button button-outline" disabled={!input.trim()}>{t('admin.previewQr')}</button>
@@ -100,6 +139,9 @@ export function LinkWallet({ pending, imported = false, link }: { pending: boole
           {t('orders.confirmReissue')}</label>
       </div>}
       <button className="button button-primary" disabled={pending || !loaded} onClick={() => link(preview.wallet,
-        imported ? { ...(originalPin && { originalPin }), ...(reissue && { reissue: true }) } : undefined)}>{t(imported ? 'orders.linkWhatsApp' : 'orders.confirmLink')}</button></div>}
+        imported ? { ...(originalPin && { originalPin }), ...(reissue && { reissue: true }) } : undefined, true)}>{t(imported ? 'orders.linkWhatsApp' : 'orders.confirmLink')}</button>
+      {imported && <button className="button button-outline" disabled={pending || !loaded}
+        onClick={() => link(preview.wallet, { ...(originalPin && { originalPin }), ...(reissue && { reissue: true }) }, false)}>
+        {t('orders.linkOnly')}</button>}</div>}
   </section>;
 }

@@ -1,5 +1,13 @@
 # SAVI progress
 
+## Quick wallet selection
+
+The existing assignment panel now browses unactivated wallet pages, excludes disabled, consumed and assigned wallets, filters loaded results by identifier, and suggests a wallet for administrator confirmation. Existing QR scanning, full URL lookup and legacy PIN controls remain available. Imported orders have a separate Link only action.
+
+The bilingual mobile Auth/Firestore browser journey passed with selector interaction added. The production build and TypeScript passed. Product/variant mapping and the complete imported-order popup acceptance scenario remain open.
+
+Cloudflare account discovery returned only `savi-dev` and no Worker custom domains in the connected account. An existing production Worker and domain have not been identified. Production deployment remains blocked on the intended production account or explicitly authorized infrastructure configuration.
+
 ## Customer duplicate review
 
 New webhook imports now compare normalized phones, aggregated product/variant quantities, order times and normalized addresses. Matching orders enter Needs Review and assignment is blocked until an administrator approves or dismisses the warning. Related orders link directly from the order details. Decisions retain the administrator identity on the private order record.

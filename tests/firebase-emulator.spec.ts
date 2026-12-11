@@ -1882,6 +1882,13 @@ test('Bilingual mobile order journey previews a local QR, prepares drafts and ex
   const orderReference = (await page.getByRole('heading', { level: 1 }).textContent())!;
   await page.getByRole('link', { name: en.orders.link, exact: true }).click();
   await expect(page.locator('#link-wallet')).toBeFocused();
+  const walletSelector = page.getByRole('combobox', { name: en.orders.availableWallets });
+  await expect(walletSelector.locator('option[value="' + wallet + '"]')).toHaveCount(1);
+  await walletSelector.selectOption(wallet);
+  await expect(page.getByLabel(en.orders.lookup)).toHaveValue(wallet);
+  await expect(page.getByRole('img', { name: en.admin.qrAlt })).toBeVisible();
+  await page.getByLabel(en.orders.lookup).fill('');
+
   const url = new URL('/c/'+wallet,page.url()).href;
   const qr = await (await import('qrcode')).default.toDataURL(url,{width:320});
   await page.evaluate(() => {
@@ -1959,6 +1966,7 @@ test('Bilingual mobile order journey previews a local QR, prepares drafts and ex
   await page.getByRole('link',{name:orderReference,exact:true}).click();
   await expect(page).toHaveURL(orderPath+'#link-wallet');
   await expect(page.locator('#link-wallet')).toBeFocused();
+
   await page.goto(orderPath);
   await expect(page.getByRole('heading',{name:en.orders.purchase})).toBeVisible();
   await page.setViewportSize({width:1440,height:900});
