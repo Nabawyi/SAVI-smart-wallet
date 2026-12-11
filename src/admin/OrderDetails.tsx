@@ -6,6 +6,7 @@ import { closedDelivery, deliveryStates, maxOrderWallets, orderIdPattern } from 
 import type { Channel, Delivery, LinkedWallet, OrderDetails } from '../../shared/orders';
 import { adminRequest, ApiClientError } from '../auth/apiClient';
 import { AdminStatus, Modal, QrPreview, Status, statusTone } from './ui';
+import { CombinedOrderMessage } from './CombinedOrderMessage';
 import { LinkWallet } from './LinkWallet';
 import { OrderForm } from './OrderForm';
 import { draftUrl, OrderMessage, type Disclosure } from './OrderMessage';
@@ -151,6 +152,7 @@ function Detail({ id }: { id: string }) {
         onClick={() => { linkSection.current?.scrollIntoView({ block: 'start' }); linkSection.current?.focus({ preventScroll: true }); }}>{t('orders.link')}</Link>}
     </div>
       {!order.wallets.length && <p>{t('orders.noWallets')}</p>}
+      {order.wallets.length > 0 && <CombinedOrderMessage key={order.version} order={order} />}
       {order.wallets.map(wallet => <article className="order-wallet" key={wallet.id}>
         <div className="admin-actions">
           <button className="admin-icon" type="button" aria-label={t('admin.previewQr')} title={t('admin.previewQr')} onClick={() => setPreview(wallet)}>
