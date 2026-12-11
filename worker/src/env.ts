@@ -10,6 +10,7 @@ export interface Env {
   FIREBASE_CLIENT_EMAIL?: string;
   FIREBASE_PRIVATE_KEY?: string;
   ACTIVATION_PIN_SECRET?: string;
+  ACTIVATION_DELIVERY_KEY?: string;
 }
 
 export function projectId(value?: string) {

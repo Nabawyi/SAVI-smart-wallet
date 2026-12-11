@@ -6,6 +6,8 @@ FIREBASE_CLIENT_EMAIL=
 FIREBASE_PRIVATE_KEY=
 # 32 cryptographically random bytes in hex. Future PIN operations use this secret.
 ACTIVATION_PIN_SECRET=
+# Independent 32-byte hex key for authenticated encryption of activation delivery.
+ACTIVATION_DELIVERY_KEY=
 # Optional EasyOrders intake. Use the seller-generated secret for each subscription.
 EASYORDERS_STORE_ID=
 EASYORDERS_WEBHOOK_SECRET=

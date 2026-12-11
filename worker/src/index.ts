@@ -102,7 +102,7 @@ export function createApi(verify?: (token: string, project: string) => Promise<I
         if (path === '/api/admin/health') return success({ status: 'ok', firestore: 'reachable' });
         if (path !== '/api/admin/wallets' && searchParams.size) return invalid();
         const db = connect(env);
-        if (order) return success(await orderRoute(db, order, request, identity.uid, env.ACTIVATION_PIN_SECRET));
+        if (order) return success(await orderRoute(db, order, request, identity.uid, env.ACTIVATION_PIN_SECRET, env.ACTIVATION_DELIVERY_KEY));
         if (path === '/api/admin/stats') return success(await walletStats(db));
         if (path === '/api/admin/wallets') return success(await walletList(db, searchParams));
         if (generate) return success(await generateWallets(db, request, identity.uid));
@@ -117,7 +117,7 @@ export function createApi(verify?: (token: string, project: string) => Promise<I
           const input = exactObject(await readJson(request), regenerate ? ['confirm', 'pinVersion'] : []);
           if (regenerate && input.confirm !== true) return invalid();
           const expected = regenerate ? boundedInteger(input.pinVersion, 0, Number.MAX_SAFE_INTEGER - 1) : null;
-          return success(await issueWalletPin(db, id, expected, env.ACTIVATION_PIN_SECRET));
+          return success(await issueWalletPin(db, id, expected, env.ACTIVATION_PIN_SECRET, undefined, env.ACTIVATION_DELIVERY_KEY));
         }
         return success(await walletDetails(db, id));
       }

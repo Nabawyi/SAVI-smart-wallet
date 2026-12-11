@@ -1,5 +1,9 @@
 # SAVI progress
 
+## Phase 2 work in progress · December 11, 2026
+
+Local changes add optional AES-GCM activation delivery storage with an independent Worker key. Issuance writes ciphertext in the same transaction as its verifier. The administrator delivery endpoint checks order eligibility, wallet ownership, credential version and the current verifier before disclosure. TypeScript passed. Imported orders can now link an existing wallet with an encrypted issued PIN, preserve its credential, record an assignment audit, and prepare a single-wallet WhatsApp draft. TypeScript, the build and 32 browser/Worker cases passed. The full emulator run recorded 27 passing cases and a concurrent webhook receipt conflict. Receipt recovery was fixed and both focused intake and assignment cases passed afterward. Legacy PIN entry and confirmed reissue are now connected to assignment, with transactional attempt limits and credential audit actions. The encryption secret accepts an active-key ring retaining legacy keys. TypeScript, the build, 33 browser/Worker tests and two focused emulator cases passed after these changes. Duplicate review, controlled bulk re-encryption, combined messages, settings and full workflow acceptance remain incomplete. Production deployment remains pending.
+
 ## EasyOrders webhook intake · December 10, 2026
 
 The local Worker imports store-scoped orders into the existing Orders dashboard. Concurrent retries share a deterministic order key and transaction receipt. Status notifications retrieve the authoritative store order, and older revisions cannot overwrite newer ones. Imported orders are read-only in this phase. Assignment, duplicate review, combined WhatsApp delivery and physical NFC acceptance remain open. [Operator guide](docs/easyorders-intake.md)

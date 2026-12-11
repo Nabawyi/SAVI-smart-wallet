@@ -328,3 +328,31 @@ test('Egyptian mobile formats and international numbers normalize consistently',
   expect(normalizeSocialUrl('https://example.test/person', 'x')).toBeNull();
   expect(normalizeSocialUrl('javascript:example', 'x')).toBeNull();
 });
+
+test('encrypted PIN delivery binds ciphertext to the wallet and credential version', async () => {
+  const { pinDelivery } = await import('../worker/src/security/pinDelivery');
+  const delivery = await pinDelivery('12'.repeat(32));
+  const id = generateWalletId();
+  const pin = generatePin();
+  const record = await delivery.encrypt(id, 1, pin);
+  expect(await delivery.decrypt(id, 1, record)).toBe(pin);
+  expect((await delivery.encrypt(id, 1, pin)).nonce).not.toBe(record.nonce);
+  await expect(delivery.decrypt(generateWalletId(), 1, record)).rejects.toThrow();
+  await expect(delivery.decrypt(id, 2, record)).rejects.toThrow();
+  const otherKey = await pinDelivery('34'.repeat(32));
+  await expect(otherKey.decrypt(id, 1, record)).rejects.toThrow();
+});
+
+test('delivery keyring retains legacy ciphertext during key rotation', async () => {
+  const { pinDelivery } = await import('../worker/src/security/pinDelivery');
+  const id = generateWalletId();
+  const pin = generatePin();
+  const legacy = await pinDelivery('12'.repeat(32));
+  const record = await legacy.encrypt(id, 1, pin);
+  const rotated = await pinDelivery(JSON.stringify({ active: 'next', keys: { legacy: '12'.repeat(32), next: '34'.repeat(32) } }));
+  expect(await rotated.decrypt(id, 1, record)).toBe(pin);
+  const migrated = await rotated.encrypt(id, 1, pin);
+  expect(migrated.keyId).toBe('next');
+  expect(await rotated.decrypt(id, 1, migrated)).toBe(pin);
+  await expect(legacy.decrypt(id, 1, migrated)).rejects.toThrow();
+});

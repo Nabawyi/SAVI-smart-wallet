@@ -2061,3 +2061,35 @@ test('EasyOrders intake authenticates before access and persists concurrent deli
     expect(await db.read('orders', id)).toMatchObject({ version: 3, delivery: 'preparing', easyOrders: { status: 'delivered' } });
   } finally { globalThis.fetch = originalFetch; }
 });
+
+test('imported assignment preserves an issued credential and rejects a competing order', async () => {
+  const db = emulatorDb();
+  const { assignImportedWallet } = await import('../worker/src/importedAssignment');
+  const { pinDelivery } = await import('../worker/src/security/pinDelivery');
+  const { issueWalletPin } = await import('../worker/src/wallets');
+  const { digest, emptyCounts } = await import('../worker/src/orderState');
+  const walletId = generateWalletId();
+  const secret = '12'.repeat(32);
+  const key = '34'.repeat(32);
+  await db.create({ collection: 'wallets', id: walletId, data: {
+    publicId: walletId, ownerUid: null, lifecycleStatus: 'unactivated', isEnabled: true,
+    mode: 'personal', batchId: null, activatedAt: null, pinStatus: 'notIssued', pinVersion: 0,
+  }, serverTimes: ['createdAt', 'updatedAt'] });
+  const issued = await issueWalletPin(db, walletId, null, secret, undefined, key);
+  const ids = await Promise.all([digest(randomUUID()), digest(randomUUID())]);
+  for (const id of ids) await db.create({ collection: 'orders', id, data: {
+    id, reference: id, customer: 'Emulator Fixture', phone: '+201000000000', email: '', notes: '',
+    delivery: 'preparing', walletIds: [], version: 1, createdBy: 'fixture', updatedBy: 'fixture',
+    counts: emptyCounts(), filterKeys: [],
+    easyOrders: { storeId: randomUUID(), externalId: randomUUID(), status: 'confirmed', revision: '',
+      orderedAt: '', alternatePhone: '', governorate: '', city: '', address: '', total: null, shipping: null,
+      payment: 'cod', items: [{ lineId: 'fixture', productId: 'fixture', variantId: '', sku: '', name: 'Fixture', variant: '', quantity: 1 }] },
+  }, serverTimes: ['createdAt', 'updatedAt'] });
+  const results = await Promise.allSettled(ids.map(id => assignImportedWallet(db, id!,
+    { version: 1, walletId, pinVersion: issued.pinVersion }, 'fixture', secret, key)));
+  expect(results.filter(result => result.status === 'fulfilled')).toHaveLength(1);
+  const wallet = await db.read('wallets', walletId);
+  expect(wallet).toMatchObject({ pinVersion: issued.pinVersion, ownerUid: null, lifecycleStatus: 'unactivated' });
+  const encrypted = await db.read('activationDeliveries', walletId);
+  expect(await (await pinDelivery(key)).decrypt(walletId, issued.pinVersion, encrypted!)).toBe(issued.pin);
+});

@@ -8,7 +8,7 @@ import { adminRequest, ApiClientError } from '../auth/apiClient';
 import { AdminStatus, Modal, QrPreview, Status, statusTone } from './ui';
 import { LinkWallet } from './LinkWallet';
 import { OrderForm } from './OrderForm';
-import { OrderMessage, type Disclosure } from './OrderMessage';
+import { draftUrl, OrderMessage, type Disclosure } from './OrderMessage';
 
 export function OrderDetailsRoute() {
   const { id = '' } = useParams();
@@ -43,7 +43,7 @@ function Detail({ id }: { id: string }) {
       const data = await adminRequest<OrderDetails>(path,{ signal: controller.signal });
       if (controller.signal.aborted) return;
       setOrder(data); setReadError(undefined);
-      setIssued(current => current && data.wallets.some(w => w.id === current.walletId && w.pinVersion === current.pinVersion && w.state === 'issued') ? current : undefined);
+      setIssued(current => current && data.wallets.some(w => w.id === current.walletId && w.pinVersion === current.pinVersion && (w.state === 'issued' || !!data.imported)) ? current : undefined);
     } catch (e) {
       if (!controller.signal.aborted) { setReadError(e instanceof ApiClientError ? e.code : 'UNAVAILABLE'); setIssued(undefined); }
     }
@@ -71,9 +71,14 @@ function Detail({ id }: { id: string }) {
         { method: action ? 'POST' : 'PATCH', body, signal: controller.signal });
       if (controller.signal.aborted) return;
       setConfirmation(undefined); setEdit(undefined); setIssued(undefined); setChoice(undefined);
-      if (walletId && (action === 'generate-pin' || action === 'regenerate-pin')) {
+      if (walletId && (action === 'generate-pin' || action === 'regenerate-pin' || action === 'assign-imported')) {
         if (!response.pin || !/^\d{8}$/.test(response.pin) || !Number.isSafeInteger(response.pinVersion)) throw Error();
         setIssued({ walletId, pin: response.pin, pinVersion: response.pinVersion });
+        if (action === 'assign-imported' && order && order.imported?.items.reduce((sum, item) => sum + item.quantity, 0) === 1) {
+          const message = t('orders.message', { customer: order.customer, id: walletId, pin: response.pin });
+          const url = draftUrl('whatsapp', order, '', message);
+          if (url) window.open(url, '_blank', 'noopener,noreferrer');
+        }
       }
     } catch (e) {
       if (!controller.signal.aborted) {
@@ -86,7 +91,7 @@ function Detail({ id }: { id: string }) {
       setPending(false);
     }
   }
-  const canLink = !!order && !order.imported && !closedDelivery(order.delivery) && order.wallets.length < maxOrderWallets;
+  const canLink = !!order && !closedDelivery(order.delivery) && order.wallets.length < (order.imported ? order.imported.items.reduce((sum, item) => sum + item.quantity, 0) : maxOrderWallets);
   useEffect(() => {
     if (canLink && hash === '#link-wallet') {
       linkSection.current?.scrollIntoView({ block: 'start' });
@@ -100,7 +105,7 @@ function Detail({ id }: { id: string }) {
   function walletAction(action: string, wallet: Pick<LinkedWallet,'id'|'pinVersion'>, version: number, extra: object = {}) {
     void run(action,{ version, walletId:wallet.id, pinVersion:wallet.pinVersion, ...extra },wallet.id);
   }
-  const draftWallet = issued && order.wallets.find(w => w.id === issued.walletId && w.pinVersion === issued.pinVersion && w.state === 'issued');
+  const draftWallet = issued && order.wallets.find(w => w.id === issued.walletId && w.pinVersion === issued.pinVersion && (w.state === 'issued' || !!order.imported));
   return <>
     <div className="admin-page-heading"><div><Link className="admin-breadcrumb" to={fromActivation
       ? '/admin/activation?' + new URLSearchParams({ state: from.get('state') ?? '' }) : '/admin/orders'}>{t(fromActivation ? 'admin.activation' : 'admin.orders')}</Link>
@@ -111,7 +116,7 @@ function Detail({ id }: { id: string }) {
         save={({ customer, phone, email, notes }) => void run('',{ customer, phone, email, notes, version: edit.version })} />
     </Modal>}
     {order.imported && <section className="admin-panel"><h2>{t('orders.easyOrders')}</h2>
-      <p>{t('orders.intakeOnly')}</p>
+      <p>{order.wallets.length} / {order.imported.items.reduce((sum, item) => sum + item.quantity, 0)}</p>
       <p>{t('orders.providerStatus')} <bdi>{order.imported.status}</bdi></p>
       <ul>{order.imported.items.map((item, index) => <li key={index}><bdi>{item.name}</bdi> <bdi>{item.variant}</bdi> &times; {item.quantity}</li>)}</ul>
     </section>}
@@ -169,8 +174,8 @@ function Detail({ id }: { id: string }) {
             onClick={() => setConfirmation({ action:'release',wallet,version:order.version })}>{t('orders.release')}</button>}
         </div></article>)}
     </section>
-    {canLink && <div id="link-wallet" ref={linkSection} tabIndex={-1}><LinkWallet key={order.version} pending={pending} link={wallet =>
-      walletAction('link',{ id:wallet.publicId,pinVersion:wallet.pinVersion },order.version)} /></div>}
+    {canLink && <div id="link-wallet" ref={linkSection} tabIndex={-1}><LinkWallet key={order.version} pending={pending} imported={!!order.imported} link={(wallet, credential) =>
+      walletAction(order.imported ? 'assign-imported' : 'link',{ id:wallet.publicId,pinVersion:wallet.pinVersion },order.version, credential)} /></div>}
     {preview && <Modal title={t('admin.previewQr')} close={() => setPreview(undefined)}>
       <QrPreview id={preview.id} lifecycle={preview.activated ? 'activated' : 'unactivated'} />
     </Modal>}

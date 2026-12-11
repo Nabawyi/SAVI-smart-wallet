@@ -10,6 +10,8 @@ import type { OrderDocument } from './models';
 import type { OrderCounts } from '../../../shared/orders';
 
 interface Collections {
+  orderAssignments: { orderId: string; walletId: string; administratorUid: string; credentialAction?: string; createdAt: string };
+  activationDeliveries: { keyId?: string; ciphertext: string; nonce: string; pinVersion: number; updatedAt: string };
   webhookEvents: { orderId: string; eventType: string; outcome: string; revision: string; createdAt: string };
   orders: OrderDocument;
   orderTotals: OrderCounts;
@@ -36,6 +38,8 @@ type Document = { name: string; fields?: Fields };
 type RestError = { error?: { status?: string } };
 
 const fields = {
+  orderAssignments: ['orderId', 'walletId', 'administratorUid', 'credentialAction', 'createdAt'],
+  activationDeliveries: ['keyId', 'ciphertext', 'nonce', 'pinVersion', 'updatedAt'],
   webhookEvents: ['orderId','eventType','outcome','revision','createdAt'],
   users: ['uid', 'accountEmail', 'fullName', 'professionalTitle', 'bio', 'phone', 'whatsapp', 'publicEmail', 'website', 'socialLinks', 'personalVersion', 'recoveryVersion',
     'recoveryName', 'recoveryPhone', 'recoveryWhatsapp', 'hiddenPersonalContacts', 'hiddenRecoveryContacts', 'rewardEnabled', 'rewardMessage', 'preferredLanguage', 'createdAt', 'updatedAt'],

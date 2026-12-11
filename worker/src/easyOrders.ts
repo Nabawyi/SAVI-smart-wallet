@@ -1,3 +1,4 @@
+import { FirestoreError } from './firebase/client';
 import { normalizeContactEmail, normalizeProfilePhone, normalizeProfileText } from '../../shared/profile';
 import type { Env } from './env';
 import type { Firestore, Write } from './firebase/client';
@@ -82,7 +83,8 @@ export async function receiveEasyOrders(request: Request, env: Env, connect: () 
   const id = await digest(JSON.stringify(['easyorders', storeId, externalId]));
   const eventType = update ? 'order-status-update' : 'order-created';
   const eventId = await digest(JSON.stringify([id, eventType, source, contact]));
-  return connect().transact(async (read, readBatch) => {
+  const db = connect();
+  return db.transact(async (read, readBatch) => {
     if (await read('webhookEvents', eventId)) return { writes: [], result: { accepted: true } };
     const prior = await read('orders', id);
     if (prior && (prior.easyOrders?.storeId !== storeId || prior.easyOrders.externalId !== externalId)) conflict();
@@ -97,5 +99,9 @@ export async function receiveEasyOrders(request: Request, env: Env, connect: () 
     writes.push({ kind: 'create', collection: 'webhookEvents', id: eventId,
       data: { orderId: id, eventType, outcome: fresh ? 'applied' : 'superseded', revision: source.revision }, serverTimes: ['createdAt'] });
     return { writes, result: { accepted: true } };
+  }).catch(async error => {
+    if (error instanceof FirestoreError && (error.code === 'CONFLICT' || error.code === 'ABORTED') &&
+      await db.read('webhookEvents', eventId)) return { accepted: true };
+    throw error;
   });
 }

@@ -6,7 +6,7 @@ import { createPinSecurity, invalidatePin } from './security/pins';
 import { pinFailureWrites, pinLimitKeys, pinLockTime } from './security/rateLimits';
 import { boundedString, exactObject, invalid, readJson } from './validation';
 
-import { projectLinkedChange, readOrder } from './orderState';
+import { activationDeliveryAllowed, projectLinkedChange, readOrder } from './orderState';
 
 function available(wallet: WalletDocument | null, id: string): wallet is WalletDocument & { ownerUid: null; lifecycleStatus: 'unactivated'; isEnabled: true } {
   return wallet?.publicId === id && wallet.isEnabled === true
@@ -24,7 +24,7 @@ export async function activationStatus(db: Firestore, id: string, uid: string): 
   if (wallet.isEnabled !== true) return { state: 'disabled' };
   if (wallet.lifecycleStatus === 'activated') return { state: 'claimed' };
   if (!available(wallet, id)) return { state: 'unavailable' };
-  if (wallet.orderId && (await readOrder(db.read, wallet.orderId)).delivery !== 'delivered') return { state: 'pendingPin' };
+  if (wallet.orderId && !activationDeliveryAllowed(await readOrder(db.read, wallet.orderId))) return { state: 'pendingPin' };
   return { state: wallet.pinStatus === 'issued' ? 'ready' : 'pendingPin' };
 }
 
@@ -56,7 +56,7 @@ export async function activateWallet(db: Firestore, id: string, uid: string, req
     }
 
     const order = wallet.orderId ? await readOrder(read, wallet.orderId) : undefined;
-    if (order && order.delivery !== 'delivered') return { writes: [], result: { error: 'CONFLICT' } };
+    if (order && !activationDeliveryAllowed(order)) return { writes: [], result: { error: 'CONFLICT' } };
     const records = [walletLimit, accountLimit];
     const now = Date.now();
     const lockedUntil = Math.max(pinLockTime(records), Date.parse(activation.lockedUntil ?? '') || 0);

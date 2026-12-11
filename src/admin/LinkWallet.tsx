@@ -56,16 +56,18 @@ function Scanner({ found, close }: { found: (value: string) => void; close: () =
     <button className="button button-outline" type="button" onClick={close}>{t('admin.close')}</button></div>;
 }
 
-export function LinkWallet({ pending, link }: { pending: boolean; link: (wallet: AdminWallet) => void }) {
+export function LinkWallet({ pending, imported = false, link }: { pending: boolean; imported?: boolean; link: (wallet: AdminWallet, credential?: { originalPin?: string; reissue?: boolean }) => void }) {
   const { t } = useTranslation();
   const [input,setInput] = useState('');
+  const [originalPin, setOriginalPin] = useState('');
+  const [reissue, setReissue] = useState(false);
   const [scan,setScan] = useState(false);
   const [preview,setPreview] = useState<{ wallet: AdminWallet; image: string }>();
   const [loaded,setLoaded] = useState(false);
   const [error,setError] = useState(false);
   const operation = useRef<AbortController | null>(null);
   useEffect(() => () => operation.current?.abort(),[]);
-  function clear() { operation.current?.abort(); setPreview(undefined); setLoaded(false); setError(false); }
+  function clear() { setOriginalPin(''); setReissue(false); operation.current?.abort(); setPreview(undefined); setLoaded(false); setError(false); }
   async function lookup(value: string) {
     clear(); setInput(value); setScan(false);
     const id = walletLookup(value);
@@ -90,7 +92,14 @@ export function LinkWallet({ pending, link }: { pending: boolean; link: (wallet:
     {scan && <Scanner found={value => void lookup(value)} close={() => setScan(false)} />}
     {error && <p role="alert">{t('orders.ineligible')}</p>}
     {preview && <div className="order-preview"><img src={preview.image} width={180} height={180} alt={t('admin.qrAlt')} onLoad={() => setLoaded(true)} />
-      <bdi dir="ltr">{preview.wallet.publicId}</bdi>{preview.wallet.pinStatus === 'issued' && <p>{t('orders.withdraw')}</p>}
-      <button className="button button-primary" disabled={pending || !loaded} onClick={() => link(preview.wallet)}>{t('orders.confirmLink')}</button></div>}
+      <bdi dir="ltr">{preview.wallet.publicId}</bdi>{!imported && preview.wallet.pinStatus === 'issued' && <p>{t('orders.withdraw')}</p>}
+      {imported && <div className="form-fields">
+        <label className="field">{t('orders.originalPin')}<input type="password" inputMode="numeric" autoComplete="off"
+          maxLength={8} value={originalPin} disabled={reissue} onChange={event => setOriginalPin(event.target.value)} /></label>
+        <label><input type="checkbox" checked={reissue} onChange={event => { setReissue(event.target.checked); setOriginalPin(''); }} />
+          {t('orders.confirmReissue')}</label>
+      </div>}
+      <button className="button button-primary" disabled={pending || !loaded} onClick={() => link(preview.wallet,
+        imported ? { ...(originalPin && { originalPin }), ...(reissue && { reissue: true }) } : undefined)}>{t(imported ? 'orders.linkWhatsApp' : 'orders.confirmLink')}</button></div>}
   </section>;
 }

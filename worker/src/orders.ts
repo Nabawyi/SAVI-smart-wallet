@@ -4,9 +4,12 @@ import { normalizeContactEmail, normalizeProfilePhone, normalizeProfileText } fr
 import type { Firestore, TransactionWrite } from './firebase/client';
 import type { OrderDocument, WalletDocument } from './firebase/models';
 import { ApiError } from './http';
-import { conflict, digest, emptyCounts, folded, orderWallets, projectOrder, readOrder, searchToken, summary } from './orderState';
+import { activationDeliveryAllowed, conflict, digest, emptyCounts, folded, orderWallets, projectOrder, readOrder, searchToken, summary } from './orderState';
 import { boundedInteger, exactObject, invalid, readJson, walletIdentifier } from './validation';
+import { assignImportedWallet } from './importedAssignment';
 import { issueWalletPin } from './wallets';
+import { pinDelivery } from './security/pinDelivery';
+import { createPinSecurity } from './security/pins';
 
 const contactFields = ['customer','phone','email','notes'];
 function contact(input: Record<string, unknown>) {
@@ -97,7 +100,7 @@ async function changeWallet(db: Firestore, id: string, action: string, body: unk
   if (action === 'confirm-sent' && channel !== 'whatsapp' && channel !== 'email') return invalid();
   return db.transact(async (read, readBatch) => {
     const order = await readOrder(read, id, version(input.version));
-    if (order.easyOrders) conflict();
+    if (order.easyOrders && action !== 'confirm-sent') conflict();
     const wallet = await read('wallets', walletId);
     if (!wallet || wallet.publicId !== walletId) throw new ApiError('NOT_FOUND');
     if ((wallet.pinVersion ?? 0) !== pinVersion) conflict();
@@ -105,7 +108,7 @@ async function changeWallet(db: Firestore, id: string, action: string, body: unk
     let walletIds = order.walletIds;
     let update: Partial<WalletDocument>;
     if (action === 'confirm-sent') {
-      if (wallet.orderId !== id || !walletIds.includes(walletId) || !wallet.isEnabled || order.delivery !== 'delivered' ||
+      if (wallet.orderId !== id || !walletIds.includes(walletId) || !wallet.isEnabled || !activationDeliveryAllowed(order) ||
         !['issued','consumed'].includes(wallet.pinStatus ?? '') || !pinVersion ||
         wallet.sentVersion === pinVersion || (channel === 'email' && !order.email)) conflict();
       update = { sentBy: uid, sentVersion: pinVersion, sentChannel: channel === 'email' ? 'email' : 'whatsapp' };
@@ -134,14 +137,14 @@ async function changeWallet(db: Firestore, id: string, action: string, body: unk
   });
 }
 
-export const orderPath = /^\/api\/admin\/orders(?:\/(search|summary|[a-f0-9]{32})(?:\/(link|release|confirm-sent|generate-pin|regenerate-pin))?)?$/;
+export const orderPath = /^\/api\/admin\/orders(?:\/(search|summary|[a-f0-9]{32})(?:\/(assign-imported|link|release|confirm-sent|generate-pin|regenerate-pin|delivery-pin))?)?$/;
 export function orderMethod(match: RegExpExecArray, method: string) {
   if (match[1] === 'summary') return 'GET';
   if (match[1] && orderIdPattern.test(match[1]) && !match[2]) return method === 'PATCH' ? 'PATCH' : 'GET';
   return 'POST';
 }
 
-export async function orderRoute(db: Firestore, match: RegExpExecArray, request: Request, uid: string, secret?: string) {
+export async function orderRoute(db: Firestore, match: RegExpExecArray, request: Request, uid: string, secret?: string, deliveryKey?: string) {
   const [, target, action] = match;
   if (!action && target === 'summary') return summary(db);
   if (action && !orderIdPattern.test(target ?? '')) return invalid();
@@ -151,12 +154,32 @@ export async function orderRoute(db: Firestore, match: RegExpExecArray, request:
   if (target === 'search') return list(db, body);
   const id = orderId(target);
   if (!action) return edit(db, id, body, uid);
+  if (action === 'assign-imported') return assignImportedWallet(db, id, body, uid, secret, deliveryKey);
+  if (action === 'delivery-pin') {
+    const input = exactObject(body, ['version', 'walletId', 'pinVersion']);
+    const walletId = walletIdentifier(input.walletId);
+    const expected = version(input.pinVersion);
+    const delivery = await pinDelivery(deliveryKey);
+    const verifier = await createPinSecurity(secret);
+    return db.transact(async (read) => {
+      const order = await readOrder(read, id, version(input.version));
+      const wallet = await read('wallets', walletId);
+      const activation = await read('activationSecrets', walletId);
+      const encrypted = await read('activationDeliveries', walletId);
+      if (!activationDeliveryAllowed(order) || !order.walletIds.includes(walletId) || wallet?.orderId !== id ||
+        !wallet.isEnabled || wallet.ownerUid !== null || wallet.lifecycleStatus !== 'unactivated' ||
+        wallet.pinStatus !== 'issued' || wallet.pinVersion !== expected || !activation || activation.consumed || !encrypted) conflict();
+      const pin = await delivery.decrypt(walletId, expected, encrypted);
+      if (!await verifier.matches(walletId, pin, activation.pinVerifier)) conflict();
+      return { writes: [], result: { pin, pinVersion: expected } };
+    });
+  }
   if (action === 'generate-pin' || action === 'regenerate-pin') {
     const regenerate = action === 'regenerate-pin';
     const input = exactObject(body, ['version','walletId','pinVersion', ...(regenerate ? ['confirm'] : [])]);
     if (regenerate && input.confirm !== true) return invalid();
     return issueWalletPin(db, walletIdentifier(input.walletId), regenerate ? version(input.pinVersion) : null, secret,
-      { id, version: version(input.version), pinVersion: version(input.pinVersion), uid });
+      { id, version: version(input.version), pinVersion: version(input.pinVersion), uid }, deliveryKey);
   }
   return changeWallet(db, id, action, body, uid);
 }
