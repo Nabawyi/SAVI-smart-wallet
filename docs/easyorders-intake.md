@@ -1,22 +1,38 @@
-# EasyOrders intake
+# Easy Orders release operations
 
-This local integration phase brings purchases into the existing private Orders dashboard. An administrator can search for the external order ID, open its details, and inspect the store status and item quantities. Imported orders are read-only during this phase. The existing manual order workflow remains available for manual purchases.
+The authorized existing application is `savi-dev` in the existing Cloudflare account, with Firebase project `savi-smart-platform`. Use `wrangler.savi-dev.jsonc` for every deployment. Do not use the default Worker name or create infrastructure.
 
-## Connecting a hosted installation
+## Connection setup
 
-1. Verify the deployed SAVI origin and the release serving it. Append `/api/webhooks/easyorders` to that origin. Only use a host intended to hold customer data.
-2. In the EasyOrders seller dashboard, open **Public API → Webhooks → Create Webhook**. Register the HTTPS endpoint for order creation and status changes. Save the generated secrets directly in the corresponding Worker secret bindings.
-3. Set `EASYORDERS_STORE_ID` to the seller's store UUID and `EASYORDERS_WEBHOOK_SECRET` to the creation secret. Set `EASYORDERS_STATUS_SECRET` when the status subscription has a separate secret. Set `EASYORDERS_READ_API_KEY` to a key scoped to `orders:read`. For local development these bindings belong in the ignored `.dev.vars`.
-4. Verify using a disposable store order. Open **Admin → Orders**, search the external UUID, and check the purchaser, product quantities and provider status. Change its status in the test store and confirm that the same record updates. An HTTP 200 indicates a committed intake transaction or a previously committed event.
+Webhook URL: `https://savi-dev.savi-smart-platform.workers.dev/api/webhooks/easyorders`.
 
-The status notification omits the store ID and event time. The Worker fetches the current order from the official API, validates the store and order identity, and compares the provider revision inside the Firestore transaction. It returns an error if the current order cannot be verified. Provider status is independent of SAVI delivery confirmation. [Webhooks](https://public-api-docs.easy-orders.net/docs/webhooks) · [Get order by ID](https://public-api-docs.easy-orders.net/docs/get-order-by-id) · [Provider statuses](https://public-api-docs.easy-orders.net/docs/update-order-status)
+1. In the Easy Orders seller dashboard, open **Public API > Webhooks > Create Webhook**. Register this same HTTPS URL for order-created and order-status-change notifications. Easy Orders sends its generated credential in the `secret` request header. Never put it in the URL.
+2. In Cloudflare, open the existing **savi-dev > Settings > Variables and Secrets**. Preserve all current bindings. Add encrypted secrets `EASYORDERS_STORE_ID` (store UUID), `EASYORDERS_WEBHOOK_SECRET` (creation subscription secret), and `EASYORDERS_READ_API_KEY` (API key with `orders:read`). Add `EASYORDERS_STATUS_SECRET` only when the status subscription uses a different secret; otherwise the creation secret is used.
+3. Configure `ACTIVATION_DELIVERY_KEY` with an independently generated cryptographically random 32-byte key, encoded as 64 hexadecimal characters, using a protected secret manager and the Worker secret input. This is independent of the existing `ACTIVATION_PIN_SECRET`; never change that verifier secret. Do not paste either key into chat, source, URLs or logs. Retain a protected recovery copy. No key rotation is part of this release.
+4. Open **Admin > Settings > Easy Orders integration**. Check intake, status reconciliation and encrypted delivery independently. Missing intake configuration returns HTTP 503 without importing data. Configuration alone does not establish a verified provider connection.
+5. Set duplicate windows (same phone/products 1-1440 minutes; matching address 1-24 hours). Defaults are 30 minutes and 24 hours. Review decisions are explicit and do not delete orders.
+6. If the store sells non-wallet products, list the wallet product IDs in Settings, one per line. Each mapped unit requires one existing wallet. All variants of a mapped product are included. An empty mapping treats every unit as a wallet. Mapping is recorded on import and retained on later updates for existing product/variant pairs. Check quantities before assignment.
+7. Optionally save Arabic and English activation templates. Both `{{customer}}` and `{{wallets}}` are required in a nonempty template. The latter expands into wallet IDs paired with their individual PINs. Blank templates use the localized default. Do not store actual customer details or PINs in templates.
+8. Send a disposable store order and verify its single dashboard record, authenticated event history, replay behavior and status reconciliation. Only then consider the external connection verified. Status notifications require a server-side authoritative order read because they omit the store and revision.
 
-## Storage and recovery
+Official references: [Webhooks](https://public-api-docs.easy-orders.net/docs/webhooks), [Get order by ID](https://public-api-docs.easy-orders.net/docs/get-order-by-id).
 
-The Worker keys an imported order by store and external order UUID. It writes normalized data into the existing private order record, with a separate receipt in `webhookEvents` in the same transaction. Receipts contain an internal order ID, event type, provider revision, outcome and commit time. Existing records require no backfill. The public card API has no access path to purchaser details.
+## Operator workflow
 
-The pre-change source revision is `ed8e65d`. Before any hosted rollout, record the actual deployed Worker version and back up the target data using the existing recovery procedure. To suspend intake after rollout, disable the seller subscriptions and remove the webhook secret. Keep the imported-order guard in any Worker with access to imported records. A pre-integration Worker treats those records as manual purchases.
+Receive order > resolve any Needs Review flag > select an existing physical wallet > Link & Open WhatsApp > review and send the draft > customer activates using the permanent card URL and PIN.
 
-## Remaining work
+Use original PIN entry to preserve a legacy credential that has no encrypted delivery record. Incorrect entries are rate limited. Explicit reissue replaces only that selected unactivated wallet's PIN; update the physical credential accordingly. Linking never creates a wallet or changes its QR/NFC destination. Link only saves without opening WhatsApp.
 
-Customer duplicate review, physical product mapping, assignment of imported orders, combined WhatsApp delivery, editable templates and production acceptance remain open. SAVI stores a verifier for each issued PIN. A later delivery phase needs an authorized path for unrecoverable PINs and must preserve previously issued physical card destinations. Physical NFC compatibility depends on the URL written to the card and requires a device check.
+For multiple wallets, assign each physical wallet. The final Link & Open WhatsApp prepares one combined message. If the browser blocks the popup, the retained draft has a retry button. Assignment remains committed. Prepare message can reopen a current draft after refresh; no PINs are kept in browser storage. A WhatsApp draft is not proof of sending; sending remains manual.
+
+Canceled/refunded imported orders allow release only after explicit physical recovery confirmation, for an unactivated, unowned wallet. Release withdraws the old verifier and increments its version. Reassignment needs explicit reissue. Owned wallets cannot be released. Returning/in-delivery status is insufficient for release.
+
+## Security, rollout and rollback
+
+Firebase client access remains denied for all private collections. The Worker checks current administrator authorization. Delivery decrypts AES-GCM ciphertext only for eligible linked wallets at the current credential version and verifies it against the wallet-bound PIN verifier. Activated, disabled, stale or closed-order credentials are not disclosed.
+
+The pre-release Cloudflare rollback version observed on December 11 was `79b98970-c38d-45bc-a5c5-dd0a1e4eec5b`, containing `4eaee84`. Source `4e88246` includes that history. Recheck the deployed version immediately before release. Deploy with `npm.cmd run build:remote-dev`, then `npx.cmd wrangler deploy --config wrangler.savi-dev.jsonc --keep-vars`. Existing secrets are preserved; do not upload `.dev.vars` wholesale.
+
+Before intake is enabled, the recorded pre-release version can restore the previous site without a data migration. After imported records exist, prefer a forward fix or a compatible integration version: the old Worker does not understand imported-order restrictions. Code rollback never rolls back Firestore data. Do not delete records, restore exports over live data, rotate keys or alter ownership as part of rollback.
+
+Historical duplicate backfill and advanced batch re-encryption are deferred with founder approval. Existing key-ring decryption remains supported; no existing key may be removed. Historical records outside the duplicate index require manual review. Physical NFC and real WhatsApp handoff require device acceptance; simulated URL checks are not physical testing.

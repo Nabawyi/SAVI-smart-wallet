@@ -6,7 +6,7 @@ import { CopyButton, Modal } from './ui';
 import { draftUrl, type Disclosure } from './OrderMessage';
 
 export function CombinedOrderMessage({ order }: { order: OrderDetails }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [message, setMessage] = useState<string>();
   const [pending, setPending] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -22,17 +22,18 @@ export function CombinedOrderMessage({ order }: { order: OrderDetails }) {
     operation.current = controller;
     setPending(true); setFailed(false);
     try {
-      const data = await adminRequest<{ pins: Disclosure[] }>('/api/admin/orders/' + order.id + '/prepare-delivery', {
+      const data = await adminRequest<{ pins: Disclosure[]; templates: { en: string; ar: string } }>('/api/admin/orders/' + order.id + '/prepare-delivery', {
         method: 'POST', body: { version: order.version }, signal: controller.signal,
       });
       if (!controller.signal.aborted) {
         const wallets = data.pins.map(item => item.walletId + '\n' + item.pin).join('\n\n');
-        setMessage(t('orders.combinedMessage', { customer: order.customer, wallets }));
+        const template = data.templates[i18n.resolvedLanguage === 'ar' ? 'ar' : 'en'];
+        setMessage(template ? template.replaceAll('{{customer}}', order.customer).replaceAll('{{wallets}}', wallets) : t('orders.combinedMessage', { customer: order.customer, wallets }));
       }
     } catch { if (!controller.signal.aborted) setFailed(true); }
     finally { operation.current = null; setPending(false); }
   }
-  const required = order.imported?.items.reduce((sum, item) => sum + item.quantity, 0) ?? order.wallets.length;
+  const required = order.imported?.items.reduce((sum, item) => sum + (item.walletRequired === false ? 0 : item.quantity), 0) ?? order.wallets.length;
   return <>
     <button className="button button-outline" disabled={pending || !required || order.wallets.length !== required ||
       order.wallets.some(wallet => wallet.activated || !wallet.enabled || wallet.pinStatus !== 'issued')}

@@ -1,8 +1,10 @@
+import { integrationDefaults } from '../../shared/integration';
 import type { Firestore, Write } from './firebase/client';
 import type { OrderDocument } from './firebase/models';
 import { digest, folded } from './orderState';
 
 export async function duplicateReview(read: Firestore['read'], source: NonNullable<OrderDocument['easyOrders']>, phone: string, id: string) {
+  const settings = await read('integrationSettings', 'easyorders') ?? integrationDefaults;
   const time = Date.parse(source.orderedAt);
   if (!phone || !Number.isFinite(time) || !source.items.length) return { writes: [] as Write[], related: [] as string[] };
   const products = new Map<string, number>();
@@ -29,7 +31,7 @@ export async function duplicateReview(read: Firestore['read'], source: NonNullab
     const difference = Math.abs(time - Date.parse(prior.orderedAt));
     const address = folded(source.address).replace(/[^\p{L}\p{N}]/gu, '');
     const priorAddress = folded(prior.address).replace(/[^\p{L}\p{N}]/gu, '');
-    if (difference <= 1800000 || difference <= 86400000 && address && address === priorAddress) related.push(candidateId);
+    if (difference <= settings.duplicateMinutes * 60000 || difference <= settings.addressHours * 3600000 && address && address === priorAddress) related.push(candidateId);
   }
   const current = buckets[1];
   const orderIds = [...new Set([...(current?.orderIds ?? []), id])];

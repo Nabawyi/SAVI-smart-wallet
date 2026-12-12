@@ -48,7 +48,7 @@ export async function orderWallets(db: Reader, order: OrderDocument, changed?: W
   return order.walletIds.map(id => {
     const wallet = id === changed?.publicId ? changed : records[ids.indexOf(id)];
     if (!wallet || wallet.publicId !== id || wallet.orderId !== order.id) return conflict();
-    return linkedWallet(wallet, order.delivery);
+    return linkedWallet(wallet, order.easyOrders ? (['canceled', 'refunded', 'returning_from_delivery'].includes(order.easyOrders.status) ? 'cancelled' : activationDeliveryAllowed(order) ? 'delivered' : order.delivery) : order.delivery);
   });
 }
 
@@ -74,7 +74,7 @@ export async function projectOrder(db: Reader, order: OrderDocument, changes: Pa
   if (next.review?.pending) states.add('needsReview');
   if (closedDelivery(next.delivery)) states.add(next.delivery);
   if (counts.awaitingDelivery) states.add('awaitingDelivery');
-  const tokens = await Promise.all(['', next.reference, next.customer, next.phone, ...folded(next.customer).split(' ')].map(searchToken));
+  const tokens = await Promise.all(['', next.reference, next.customer, next.phone, ...next.walletIds, ...folded(next.customer).split(' ')].map(searchToken));
   const filterKeys = new Set<string>();
   for (const token of tokens) for (const delivery of ['', next.delivery]) for (const state of states) {
     filterKeys.add([token, delivery, state].join('|'));
@@ -100,5 +100,5 @@ export async function projectLinkedChange(db: Reader, wallet: WalletDocument, ui
 }
 
 export function activationDeliveryAllowed(order: OrderDocument) {
-  return order.easyOrders ? ['pending', 'confirmed', 'paid', 'processing', 'waiting_for_pickup', 'in_delivery', 'delivered'].includes(order.easyOrders.status) : order.delivery === 'delivered';
+  return !order.review?.pending && (order.easyOrders ? ['pending', 'confirmed', 'paid', 'processing', 'waiting_for_pickup', 'in_delivery', 'delivered'].includes(order.easyOrders.status) : order.delivery === 'delivered');
 }

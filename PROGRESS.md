@@ -1,5 +1,18 @@
 # SAVI progress
 
+## Authorized live release preparation - December 12, 2026
+
+The founder explicitly identified `savi-dev` as the existing live application and authorized this release there. Earlier notes calling production blocked on target discovery are superseded. The verified rollback version is `79b98970-c38d-45bc-a5c5-dd0a1e4eec5b` (`4eaee84`); the feature branch contains that history. Read-only live administrator health checks confirmed Firebase is reachable. The four existing encrypted secrets and public-card rate-limit binding were verified. No remote secrets, keys, data, account or infrastructure have been changed.
+
+The remaining settings milestone adds authorized, version-checked persistence for duplicate windows, Arabic/English activation templates and a minimal wallet-product mapping. Settings distinguishes configuration from observed authenticated webhook activity and shows bounded sanitized events, retained last success/failure, missing secret names and the webhook URL. Product mapping applies on import and preserves existing product/variant classifications on updates.
+
+The final assignment opens one combined draft after all required wallets are linked, with a retained retry for blocked popups and no browser-storage persistence. Link only does not share the credential. Imported canceled/refunded orders support explicit physical-recovery release only for unowned, unactivated wallets; old credentials are invalidated before reassignment. Existing public card identity and ownership remain unchanged.
+
+Acceptance exposed an older frontend API allowlist that blocked the new backend routes. That gap is fixed. A disposable browser/emulator journey passed legacy original-PIN preservation, explicit reissue, configured duplicate review, multi-wallet messages, blocked-popup retry, activation, recovered-wallet reassignment to a single-wallet order, and bilingual Settings at 320 px. Public regression tests report 33 passed; final full emulator regression and deployment verification are in progress.
+
+Historical duplicate backfill and advanced batch re-encryption are deferred as authorized. Physical NFC and actual WhatsApp sending remain device/operator acceptance. Easy Orders and delivery-encryption credentials are absent from the live Worker; intake will remain disabled for this rollout. [Connection and rollback guide](docs/easyorders-intake.md).
+
+
 ## Quick wallet selection
 
 The existing assignment panel now browses unactivated wallet pages, excludes disabled, consumed and assigned wallets, filters loaded results by identifier, and suggests a wallet for administrator confirmation. Existing QR scanning, full URL lookup and legacy PIN controls remain available. Imported orders have a separate Link only action.

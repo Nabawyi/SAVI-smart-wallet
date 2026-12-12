@@ -1,4 +1,37 @@
 {
+  "integration": {
+    "mapping": "Wallet product IDs (one per line, up to 50). Blank means every product unit. Mapping applies to new imports; existing item mappings are preserved.",
+    "title": "Easy Orders integration",
+    "configuration": "Intake configuration",
+    "configured": "Configured",
+    "disabled": "Not configured — disabled",
+    "connection": "Connection evidence",
+    "received": "Authenticated webhook received",
+    "unverified": "Not yet verified",
+    "delivery": "Encrypted PIN delivery",
+    "statusUpdates": "Status reconciliation",
+    "webhook": "Webhook URL",
+    "copy": "Copy webhook URL",
+    "missing": "Missing configuration:",
+    "secrets": "Manage secrets in the existing Cloudflare Worker. Values are never shown here. Existing encryption keys must be retained.",
+    "minutes": "Same phone and products — minutes (1–1440)",
+    "hours": "Also matching address — hours (1–24)",
+    "placeholders": "Templates must contain {{customer}} and {{wallets}}. Leave blank for the default message. Never enter real PINs or customer data here.",
+    "english": "English activation template",
+    "arabic": "Arabic activation template",
+    "save": "Save integration settings",
+    "products": "Each mapped product unit requires one existing physical wallet. Review the imported quantities and mapping before assignment. QR and NFC destinations stay unchanged.",
+    "events": "Recent authenticated webhook outcomes",
+    "none": "None recorded",
+    "last": {
+      "accepted": "Last accepted:",
+      "failed": "Last failure:"
+    },
+    "outcomes": {
+      "accepted": "Accepted",
+      "failed": "Failed"
+    }
+  },
   "common": {
     "siteTitle": "SAVI Smart Wallet",
     "description": "SAVI smart wallet activation, digital contact cards, and wallet recovery.",

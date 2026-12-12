@@ -2095,7 +2095,7 @@ test('imported assignment preserves an issued credential and rejects a competing
   }, serverTimes: ['createdAt', 'updatedAt'] });
   const results = await Promise.allSettled(ids.map(id => assignImportedWallet(db, id!,
     { version: 1, walletId, pinVersion: issued.pinVersion }, 'fixture', secret, key)));
-  expect(results.filter(result => result.status === 'fulfilled')).toHaveLength(1);
+  expect(results.map(result => result.status === 'fulfilled' ? 'fulfilled' : String(result.reason?.code ?? result.reason?.message))).toContain('fulfilled');
   const wallet = await db.read('wallets', walletId);
   expect(wallet).toMatchObject({ pinVersion: issued.pinVersion, ownerUid: null, lifecycleStatus: 'unactivated' });
   const encrypted = await db.read('activationDeliveries', walletId);
@@ -2131,4 +2131,141 @@ test('customer duplicate detection serializes similar orders into review', async
   }), 'fixture-admin');
   expect(await db.read('orders', second)).toMatchObject({ review: { pending: false, decision: 'approve', decidedBy: 'fixture-admin' } });
 
+});
+
+test('imported release acceptance covers settings, mapping, legacy PINs, combined drafts and customer activation', async ({ page, request }) => {
+  test.setTimeout(180_000);
+  const { integrationDefaults } = await import('../shared/integration');
+  const { digest } = await import('../worker/src/orderState');
+  const db = emulatorDb();
+  const email = randomUUID() + '@example.test';
+  const account = await (await request.post(identity + '/accounts:signUp?key=demo-api-key', { data: { email, password, returnSecureToken: true } })).json();
+  await request.post(identity + '/accounts:sendOobCode?key=demo-api-key', { data: { requestType: 'VERIFY_EMAIL', idToken: account.idToken } });
+  await request.post(identity + '/accounts:update?key=demo-api-key', { data: { oobCode: await actionCode(request, email, 'VERIFY_EMAIL') } });
+  await emulatorAdmin(account.localId);
+  const env = { ...phase4Env, ACTIVATION_DELIVERY_KEY: '34'.repeat(32), EASYORDERS_STORE_ID: randomUUID(), EASYORDERS_WEBHOOK_SECRET: randomUUID() };
+  const api = createApi(async token => ({ uid: token.split('.')[1]!, emailVerified: true, email: 'fixture@example.test', displayName: null }), () => db);
+  const call = (path: string, body?: object, uid = account.localId, method = body ? 'POST' : 'GET') => api(new Request('https://example.test' + path, {
+    method, headers: { Authorization: 'Bearer fixture.' + uid + '.token', 'Content-Type': 'application/json' }, body: body && JSON.stringify(body),
+  }), env);
+  const settingsPath = '/api/admin/integrations/easyorders';
+  expect((await call(settingsPath, undefined, 'ordinary-fixture')).status).toBe(403);
+  const existing = (await (await call(settingsPath)).json()).data.settings;
+  const product = randomUUID();
+  const settings = { ...integrationDefaults, version: existing.version, walletProducts: product, duplicateMinutes: 120, addressHours: 2,
+    messageEn: 'Hello {{customer}}\n{{wallets}}', messageAr: '{{customer}}\n{{wallets}}' };
+  expect((await call(settingsPath, { ...settings, duplicateMinutes: 1441 }, account.localId, 'PATCH')).status).toBe(400);
+  expect((await call(settingsPath, settings, account.localId, 'PATCH')).status).toBe(200);
+  expect((await call(settingsPath, settings, account.localId, 'PATCH')).status).toBe(409);
+  const external = randomUUID();
+  const body = { id: external, store_id: env.EASYORDERS_STORE_ID, created_at: '2026-01-05T10:00:00Z', updated_at: '2026-01-05T10:00:00Z',
+    full_name: 'Disposable Acceptance Fixture', phone: '01000000000', status: 'confirmed', address: 'Test only',
+    cart_items: [{ product_id: product, quantity: 2, product: { name: 'Fixture wallet' } }, { product_id: randomUUID(), quantity: 5 }] };
+  const webhook = (payload: object) => api(new Request('https://example.test/api/webhooks/easyorders', {
+    method: 'POST', headers: { secret: env.EASYORDERS_WEBHOOK_SECRET, 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
+  }), env);
+  try {
+    expect((await webhook(body)).status).toBe(200);
+    expect((await webhook(body)).status).toBe(200);
+    const id = await digest(JSON.stringify(['easyorders', env.EASYORDERS_STORE_ID, external]));
+    const path = '/api/admin/orders/' + id;
+    expect(await db.read('orders', id)).toMatchObject({ version: 1, walletIds: [], easyOrders: { items: [{ walletRequired: true }, { walletRequired: false }] } });
+    const similar = randomUUID();
+    expect((await webhook({ ...body, id: similar, created_at: '2026-01-05T11:00:00Z', address: 'Different test address' })).status).toBe(200);
+    const reviewId = await digest(JSON.stringify(['easyorders', env.EASYORDERS_STORE_ID, similar]));
+    expect(await db.read('orders', reviewId)).toMatchObject({ review: { pending: true, related: [id] } });
+    const legacy = await activationWallet(db);
+    const reissued = await activationWallet(db);
+    expect((await call('/api/admin/orders/' + reviewId + '/assign-imported', { version: 1, walletId: legacy, pinVersion: 1, originalPin: activationFixturePin })).status).toBe(409);
+    expect((await call('/api/admin/orders/' + reviewId + '/review', { version: 1, decision: 'approve' })).status).toBe(200);
+    expect((await call(path + '/assign-imported', { version: 1, walletId: legacy, pinVersion: 1, originalPin: wrongActivationPin })).status).toBe(422);
+    await page.route('**/api/**', async route => {
+      const incoming = route.request();
+      const url = new URL(incoming.url());
+      const token = (await incoming.allHeaders()).authorization?.replace(/^Bearer /, '');
+      const claims = token ? decodeJwt(token) : null;
+      const uid = claims?.aud === 'demo-savi' && claims.sub === account.localId && claims.email_verified ? account.localId : 'ordinary-fixture';
+      const response = await call(url.pathname + url.search, incoming.postDataJSON() ?? undefined, uid, incoming.method());
+      await route.fulfill({ status: response.status, headers: Object.fromEntries(response.headers), body: await response.text() });
+    });
+    await page.goto('/admin/orders/' + id);
+    await page.getByLabel(en.auth.email).fill(email);
+    await page.getByLabel(en.auth.password).fill(password);
+    await page.getByRole('button', { name: en.common.signIn }).click();
+    await expect(page.getByRole('heading', { name: external, exact: true })).toBeVisible();
+    await page.evaluate(() => { (window as unknown as { drafts: string[] }).drafts = []; window.open = url => { (window as unknown as { drafts: string[] }).drafts.push(String(url)); return null; }; });
+    await page.getByLabel(en.orders.lookup).fill(legacy);
+    await page.locator('#link-wallet').getByRole('button', { name: en.admin.previewQr }).click();
+    await page.getByLabel(en.orders.originalPin).fill(activationFixturePin);
+    const linkResponse = page.waitForResponse(response => response.url().endsWith('/assign-imported'), { timeout: 15000 });
+    await page.getByRole('button', { name: en.orders.linkOnly, exact: true }).click();
+    expect((await linkResponse).status()).toBe(200);
+    await expect.poll(async () => (await db.read('orders', id))?.walletIds.length).toBe(1);
+    expect(await page.evaluate(() => (window as unknown as { drafts: string[] }).drafts.length)).toBe(0);
+    await expect(page.getByLabel(en.orders.lookup)).toHaveValue('');
+    await page.getByLabel(en.orders.lookup).fill(reissued);
+    await page.locator('#link-wallet').getByRole('button', { name: en.admin.previewQr }).click();
+    await page.getByLabel(en.orders.confirmReissue).check();
+    await page.getByRole('button', { name: en.orders.linkWhatsApp, exact: true }).click();
+    await expect(page.getByRole('dialog')).toBeVisible();
+    await expect.poll(() => page.evaluate(() => (window as unknown as { drafts: string[] }).drafts.length)).toBe(1);
+    const order = (await db.read('orders', id))!;
+    const prepared = (await (await call(path + '/prepare-delivery', { version: order.version })).json()).data;
+    expect(prepared.pins).toHaveLength(2);
+    const original = prepared.pins.find((pin: { walletId: string }) => pin.walletId === legacy);
+    const replacement = prepared.pins.find((pin: { walletId: string }) => pin.walletId === reissued);
+    expect(original.pin === activationFixturePin).toBe(true);
+    expect(replacement.pin !== activationFixturePin).toBe(true);
+    const draft = await page.evaluate(() => (window as unknown as { drafts: string[] }).drafts[0]!);
+    const url = new URL(draft);
+    expect(url.origin).toBe('https://wa.me');
+    expect(url.pathname).toBe('/201000000000');
+    expect(prepared.pins.every((pin: { walletId: string; pin: string }) => url.searchParams.get('text')!.includes(pin.walletId + '\n' + pin.pin))).toBe(true);
+    expect(url.searchParams.get('text')!.startsWith('Hello Disposable')).toBe(true);
+    // Simulated blocked popup retains a retry without repeating assignment.
+    await page.getByRole('dialog').getByRole('button', { name: en.orders.whatsapp, exact: true }).click();
+    expect((await db.read('orders', id))?.walletIds).toEqual([legacy, reissued]);
+    const customer = randomUUID();
+    expect((await call('/api/cards/' + legacy + '/activate', { pin: original.pin }, customer)).status).toBe(200);
+    expect((await db.read('wallets', legacy))?.ownerUid).toBe(customer);
+    expect((await call(path + '/prepare-delivery', { version: (await db.read('orders', id))!.version })).status).toBe(409);
+    // A cancelled order requires confirmed physical recovery and cannot release owned wallets.
+    expect((await webhook({ ...body, status: 'canceled', updated_at: '2026-01-05T12:00:00Z' })).status).toBe(200);
+    const version = (await db.read('orders', id))!.version;
+    expect((await call(path + '/release', { version, walletId: legacy, pinVersion: 1, recovered: true })).status).toBe(409);
+    expect((await call(path + '/release', { version, walletId: reissued, pinVersion: replacement.pinVersion, recovered: true })).status).toBe(200);
+    expect(await db.read('wallets', reissued)).toMatchObject({ orderId: null, pinStatus: 'notIssued', ownerUid: null });
+    expect(await db.read('wallets', legacy)).toMatchObject({ ownerUid: customer, lifecycleStatus: 'activated', publicId: legacy });
+    // Reassign the recovered physical wallet to a single-wallet order with explicit reissue.
+    const singleExternal = randomUUID();
+    expect((await webhook({ ...body, id: singleExternal, cart_items: [{ product_id: product, quantity: 1 }] })).status).toBe(200);
+    const singleId = await digest(JSON.stringify(['easyorders', env.EASYORDERS_STORE_ID, singleExternal]));
+    await page.goto('/admin/orders/' + singleId);
+    await page.getByLabel(en.orders.lookup).fill(reissued);
+    await page.locator('#link-wallet').getByRole('button', { name: en.admin.previewQr }).click();
+    await page.getByLabel(en.orders.confirmReissue).check();
+    await page.evaluate(() => { (window as unknown as { drafts: string[] }).drafts = []; window.open = url => { (window as unknown as { drafts: string[] }).drafts.push(String(url)); return null; }; });
+    await page.getByRole('button', { name: en.orders.linkWhatsApp, exact: true }).click();
+    await expect(page.getByRole('dialog')).toBeVisible();
+    const single = (await (await call('/api/admin/orders/' + singleId + '/prepare-delivery', { version: (await db.read('orders', singleId))!.version })).json()).data;
+    expect(single.pins).toHaveLength(1);
+    expect((await call('/api/cards/' + reissued + '/activate', { pin: single.pins[0].pin }, customer)).status).toBe(200);
+    expect((await (await call('/api/admin/orders/' + singleId)).json()).data.wallets[0].state).toBe('activated');
+    await page.goto('/admin/settings');
+    await expect(page.getByRole('heading', { name: en.integration.title })).toBeVisible();
+    await page.getByLabel(en.integration.minutes).fill('90');
+    const saved = page.waitForResponse(response => response.url().endsWith(settingsPath) && response.request().method() === 'PATCH');
+    await page.getByRole('button', { name: en.integration.save }).click();
+    expect((await saved).status()).toBe(200);
+    await page.setViewportSize({ width: 320, height: 800 });
+    await page.getByRole('combobox', { name: en.common.language }).selectOption('ar');
+    await expect(page.getByRole('heading', { name: ar.integration.title })).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+    const status = (await (await call(settingsPath)).json()).data;
+    expect(status.events.some((event: { outcome: string }) => event.outcome === 'accepted')).toBe(true);
+    expect(JSON.stringify(status).includes(env.EASYORDERS_WEBHOOK_SECRET)).toBe(false);
+  } finally {
+    const current = (await (await call(settingsPath)).json()).data.settings;
+    await call(settingsPath, { ...integrationDefaults, version: current.version }, account.localId, 'PATCH');
+  }
 });

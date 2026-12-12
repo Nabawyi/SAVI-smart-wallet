@@ -5,7 +5,7 @@ import { QrCode } from 'lucide-react';
 import { closedDelivery, deliveryStates, maxOrderWallets, orderIdPattern } from '../../shared/orders';
 import type { Channel, Delivery, LinkedWallet, OrderDetails } from '../../shared/orders';
 import { adminRequest, ApiClientError } from '../auth/apiClient';
-import { AdminStatus, Modal, QrPreview, Status, statusTone } from './ui';
+import { AdminStatus, CopyButton, Modal, QrPreview, Status, statusTone } from './ui';
 import { CombinedOrderMessage } from './CombinedOrderMessage';
 import { LinkWallet } from './LinkWallet';
 import { OrderForm } from './OrderForm';
@@ -30,6 +30,7 @@ function Detail({ id }: { id: string }) {
   const [edit,setEdit] = useState<OrderDetails>();
   const [confirmation,setConfirmation] = useState<Confirmation>();
   const [channel,setChannel] = useState<Channel>('whatsapp');
+  const [activationDraft, setActivationDraft] = useState<{ message: string; version: number }>();
   const [issued,setIssued] = useState<Disclosure>();
   const [choice,setChoice] = useState<{version:number; delivery:Delivery}>();
   const [preview, setPreview] = useState<LinkedWallet>();
@@ -44,7 +45,8 @@ function Detail({ id }: { id: string }) {
       const data = await adminRequest<OrderDetails>(path,{ signal: controller.signal });
       if (controller.signal.aborted) return;
       setOrder(data); setReadError(undefined);
-      setIssued(current => current && data.wallets.some(w => w.id === current.walletId && w.pinVersion === current.pinVersion && (w.state === 'issued' || !!data.imported)) ? current : undefined);
+      setActivationDraft(current => current?.version === data.version && data.wallets.every(wallet => !wallet.activated && wallet.enabled && wallet.pinStatus === 'issued') ? current : undefined);
+      setIssued(current => current && data.wallets.some(w => w.id === current.walletId && w.pinVersion === current.pinVersion && !w.activated && w.enabled && w.pinStatus === 'issued') ? current : undefined);
     } catch (e) {
       if (!controller.signal.aborted) { setReadError(e instanceof ApiClientError ? e.code : 'UNAVAILABLE'); setIssued(undefined); }
     }
@@ -53,7 +55,7 @@ function Detail({ id }: { id: string }) {
     void load();
     const refresh = () => { if (!document.hidden && !mutation.current) void load(); };
     const timer = window.setInterval(refresh, 60_000);
-    const clear = () => { mutation.current?.abort(); setIssued(undefined); };
+    const clear = () => { mutation.current?.abort(); setIssued(undefined); setActivationDraft(undefined); };
     document.addEventListener('visibilitychange',refresh);
     window.addEventListener('pagehide',clear);
     return () => {
@@ -75,10 +77,22 @@ function Detail({ id }: { id: string }) {
       if (walletId && (action === 'generate-pin' || action === 'regenerate-pin' || action === 'assign-imported')) {
         if (!response.pin || !/^\d{8}$/.test(response.pin) || !Number.isSafeInteger(response.pinVersion)) throw Error();
         setIssued({ walletId, pin: response.pin, pinVersion: response.pinVersion });
-        if (openWhatsApp && action === 'assign-imported' && order && order.imported?.items.reduce((sum, item) => sum + item.quantity, 0) === 1) {
-          const message = t('orders.message', { customer: order.customer, id: walletId, pin: response.pin });
-          const url = draftUrl('whatsapp', order, '', message);
-          if (url) window.open(url, '_blank', 'noopener,noreferrer');
+        if (action === 'assign-imported') {
+          setIssued(undefined);
+          const required = order?.imported?.items.reduce((sum, item) => sum + (item.walletRequired === false ? 0 : item.quantity), 0);
+          if (openWhatsApp && order && required === order.wallets.length + 1) {
+            const fresh = await adminRequest<OrderDetails>(path, { signal: controller.signal });
+            const delivery = await adminRequest<{ pins: Disclosure[]; templates: { en: string; ar: string } }>(path + '/prepare-delivery', {
+              method: 'POST', body: { version: fresh.version }, signal: controller.signal,
+            });
+            const wallets = delivery.pins.map(item => item.walletId + '\n' + item.pin).join('\n\n');
+            const template = delivery.templates[i18n.resolvedLanguage === 'ar' ? 'ar' : 'en'];
+            const message = template ? template.replaceAll('{{customer}}', fresh.customer).replaceAll('{{wallets}}', wallets)
+              : t('orders.combinedMessage', { customer: fresh.customer, wallets });
+            setActivationDraft({ message, version: fresh.version });
+            const url = draftUrl('whatsapp', fresh, '', message);
+            if (url) window.open(url, '_blank', 'noopener,noreferrer');
+          }
         }
       }
     } catch (e) {
@@ -92,7 +106,7 @@ function Detail({ id }: { id: string }) {
       setPending(false);
     }
   }
-  const canLink = !!order && !order.review?.pending && !closedDelivery(order.delivery) && order.wallets.length < (order.imported ? order.imported.items.reduce((sum, item) => sum + item.quantity, 0) : maxOrderWallets);
+  const canLink = !!order && (!order.imported || ['pending', 'confirmed', 'paid', 'processing', 'waiting_for_pickup'].includes(order.imported.status)) && !order.review?.pending && !closedDelivery(order.delivery) && order.wallets.length < (order.imported ? order.imported.items.reduce((sum, item) => sum + (item.walletRequired === false ? 0 : item.quantity), 0) : maxOrderWallets);
   useEffect(() => {
     if (canLink && hash === '#link-wallet') {
       linkSection.current?.scrollIntoView({ block: 'start' });
@@ -106,8 +120,17 @@ function Detail({ id }: { id: string }) {
   function walletAction(action: string, wallet: Pick<LinkedWallet,'id'|'pinVersion'>, version: number, extra: object = {}, openWhatsApp = true) {
     void run(action,{ version, walletId:wallet.id, pinVersion:wallet.pinVersion, ...extra },wallet.id,openWhatsApp);
   }
-  const draftWallet = issued && order.wallets.find(w => w.id === issued.walletId && w.pinVersion === issued.pinVersion && (w.state === 'issued' || !!order.imported));
+  const draftWallet = issued && order.wallets.find(w => w.id === issued.walletId && w.pinVersion === issued.pinVersion && !w.activated && w.enabled && w.pinStatus === 'issued');
   return <>
+    {activationDraft !== undefined && <Modal title={t('admin.prepareMessage')} close={() => setActivationDraft(undefined)}>
+      <label className="field">{t('orders.activationMessage')}<textarea rows={12} maxLength={12000} value={activationDraft.message} onChange={event => setActivationDraft({ ...activationDraft, message: event.target.value })} /></label>
+      <p>{t('orders.draftNotice')}</p>
+      <button className="button button-primary" onClick={() => {
+        const url = draftUrl('whatsapp', order, '', activationDraft.message);
+        if (url) window.open(url, '_blank', 'noopener,noreferrer');
+      }}>{t('orders.whatsapp')}</button>
+      <CopyButton value={activationDraft.message} label={t('admin.copyMessage')} />
+    </Modal>}
     <div className="admin-page-heading"><div><Link className="admin-breadcrumb" to={fromActivation
       ? '/admin/activation?' + new URLSearchParams({ state: from.get('state') ?? '' }) : '/admin/orders'}>{t(fromActivation ? 'admin.activation' : 'admin.orders')}</Link>
       <h1><bdi>{order.reference}</bdi></h1></div><button className="button button-outline" disabled={pending} onClick={() => void load()}>{t('orders.refresh')}</button></div>
@@ -124,7 +147,7 @@ function Detail({ id }: { id: string }) {
       {order.review.related.map(id => <p key={id}><Link to={'/admin/orders/' + id}>{t('orders.relatedOrder')} <bdi>{id}</bdi></Link></p>)}
     </section>}
     {order.imported && <section className="admin-panel"><h2>{t('orders.easyOrders')}</h2>
-      <p>{order.wallets.length} / {order.imported.items.reduce((sum, item) => sum + item.quantity, 0)}</p>
+      <p>{order.wallets.length} / {order.imported.items.reduce((sum, item) => sum + (item.walletRequired === false ? 0 : item.quantity), 0)}</p>
       <p>{t('orders.providerStatus')} <bdi>{order.imported.status}</bdi></p>
       <ul>{order.imported.items.map((item, index) => <li key={index}><bdi>{item.name}</bdi> <bdi>{item.variant}</bdi> &times; {item.quantity}</li>)}</ul>
     </section>}
@@ -174,12 +197,12 @@ function Detail({ id }: { id: string }) {
           {wallet.state === 'awaitingPin' && <button className="button button-primary" disabled={pending} onClick={() => walletAction('generate-pin',wallet,order.version)}>{t('admin.issuePin')}</button>}
           {(wallet.state === 'issued' || (wallet.activated && wallet.enabled && order.delivery === 'delivered' && !wallet.sentChannel)) && <button className="button button-primary" disabled={pending}
             onClick={() => { setChannel('whatsapp'); setConfirmation({ action:'confirm-sent',wallet,version:order.version }); }}>{t('orders.confirmSent')}</button>}
-          {(wallet.state === 'issued' || wallet.state === 'sent') && <details className="admin-menu">
+          {!order.imported && (wallet.state === 'issued' || wallet.state === 'sent') && <details className="admin-menu">
             <summary>{t('admin.actions')}</summary>
             <div className="admin-menu-items"><button className="button button-outline" disabled={pending}
               onClick={() => setConfirmation({ action:'regenerate-pin',wallet,version:order.version })}>{t('admin.regeneratePin')}</button></div>
           </details>}
-          {closed && !wallet.activated && <button className="button button-outline" disabled={pending}
+          {(order.imported ? ['canceled', 'refunded'].includes(order.imported.status) : closed) && !wallet.activated && <button className="button button-outline" disabled={pending}
             onClick={() => setConfirmation({ action:'release',wallet,version:order.version })}>{t('orders.release')}</button>}
         </div></article>)}
     </section>

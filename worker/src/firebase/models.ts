@@ -9,7 +9,7 @@ export interface OrderDocument extends OrderContact {
     storeId: string; externalId: string; status: string; revision: string; orderedAt: string;
     alternatePhone: string; governorate: string; city: string; address: string;
     total: number | null; shipping: number | null; payment: string;
-    items: { lineId: string; productId: string; variantId: string; sku: string; name: string; variant: string; quantity: number }[];
+    items: { lineId: string; productId: string; variantId: string; sku: string; name: string; variant: string; quantity: number; walletRequired?: boolean }[];
   };
   id: string;
   delivery: Delivery;

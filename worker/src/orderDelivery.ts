@@ -1,3 +1,4 @@
+import { integrationDefaults } from '../../shared/integration';
 ﻿import type { Firestore } from './firebase/client';
 import { activationDeliveryAllowed, conflict, readOrder } from './orderState';
 import { createPinSecurity } from './security/pins';
@@ -7,8 +8,9 @@ export async function prepareOrderDelivery(db: Firestore, id: string, version: n
   const delivery = await pinDelivery(deliveryKey);
   const security = await createPinSecurity(secret);
   return db.transact(async (read, readBatch) => {
+    const settings = await read('integrationSettings', 'easyorders') ?? integrationDefaults;
     const order = await readOrder(read, id, version);
-    const required = order.easyOrders?.items.reduce((sum, item) => sum + item.quantity, 0) ?? order.walletIds.length;
+    const required = order.easyOrders?.items.reduce((sum, item) => sum + (item.walletRequired === false ? 0 : item.quantity), 0) ?? order.walletIds.length;
     if (!activationDeliveryAllowed(order) || !required || required > 20 || order.walletIds.length !== required) conflict();
     const wallets = await readBatch(order.walletIds.map(id => ({ collection: 'wallets' as const, id })));
     const credentials = await readBatch(order.walletIds.map(id => ({ collection: 'activationSecrets' as const, id })));
@@ -27,6 +29,6 @@ export async function prepareOrderDelivery(db: Firestore, id: string, version: n
       if (!await security.matches(walletId, pin, activation.pinVerifier)) conflict();
       pins.push({ walletId, pin, pinVersion });
     }
-    return { writes: [], result: { pins } };
+    return { writes: [], result: { pins, templates: { en: settings.messageEn, ar: settings.messageAr } } };
   });
 }

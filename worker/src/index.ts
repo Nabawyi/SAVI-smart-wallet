@@ -1,3 +1,4 @@
+import { integrationStatus, saveIntegration } from './integration';
 import { isAdmin, requireAdmin, requireAuth, requireVerifiedEmail, requireWalletOwner } from './authorization';
 import { activateWallet, activationStatus } from './activation';
 import { ownedWallets, ownedWalletSummary, setOwnedWalletMode } from './ownedWallets';
@@ -44,9 +45,10 @@ export function createApi(verify?: (token: string, project: string) => Promise<I
     const generate = path === '/api/admin/wallets/generate';
     const order = orderPath.exec(path);
     const webhook = path === '/api/webhooks/easyorders';
-    const admin = order || wallet || ['/api/admin/health', '/api/admin/stats', '/api/admin/wallets'].includes(path);
+    const integration = path === '/api/admin/integrations/easyorders';
+    const admin = integration || order || wallet || ['/api/admin/health', '/api/admin/stats', '/api/admin/wallets'].includes(path);
     if (!webhook && !admin && !card && !activation && !customer && !profile && path !== '/api/health' && path !== '/api/me') return failure('NOT_FOUND');
-    const method = order ? orderMethod(order, request.method) : wallet?.[2] === 'availability' || profile?.[1] || customer?.[2]
+    const method = integration ? (request.method === 'PATCH' ? 'PATCH' : 'GET') : order ? orderMethod(order, request.method) : wallet?.[2] === 'availability' || profile?.[1] || customer?.[2]
       ? 'PATCH' : webhook || generate || wallet?.[2] || card?.[2] ? 'POST' : 'GET';
     if (request.method !== method) return failure('METHOD_NOT_ALLOWED', { allowedMethod: method });
 
@@ -102,6 +104,7 @@ export function createApi(verify?: (token: string, project: string) => Promise<I
         if (path === '/api/admin/health') return success({ status: 'ok', firestore: 'reachable' });
         if (path !== '/api/admin/wallets' && searchParams.size) return invalid();
         const db = connect(env);
+        if (integration) return success(request.method === 'PATCH' ? await saveIntegration(db, request, identity.uid) : await integrationStatus(db, env, new URL(request.url).origin));
         if (order) return success(await orderRoute(db, order, request, identity.uid, env.ACTIVATION_PIN_SECRET, env.ACTIVATION_DELIVERY_KEY));
         if (path === '/api/admin/stats') return success(await walletStats(db));
         if (path === '/api/admin/wallets') return success(await walletList(db, searchParams));

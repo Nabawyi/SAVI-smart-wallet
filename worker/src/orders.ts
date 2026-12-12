@@ -67,7 +67,7 @@ async function details(db: Firestore, id: string): Promise<OrderDetails> {
     const order = await readOrder(read, id);
     const { reference, customer, phone, email, notes, delivery, version, createdAt, updatedAt } = order;
     const wallets = await orderWallets({ read, readBatch }, order);
-    const imported = order.easyOrders && { status: order.easyOrders.status, items: order.easyOrders.items.map(({ name, variant, quantity }) => ({ name, variant, quantity })) };
+    const imported = order.easyOrders && { status: order.easyOrders.status, items: order.easyOrders.items.map(({ name, variant, quantity, walletRequired }) => ({ name, variant, quantity, walletRequired: walletRequired !== false })) };
     return { writes: [], result: { ...(imported && { imported }), ...(order.review && { review: { pending: order.review.pending, related: order.review.related, reason: order.review.reason } }), id, reference, customer, phone, email, notes, delivery, version, createdAt, updatedAt, wallets } };
   });
 }
@@ -101,7 +101,7 @@ async function changeWallet(db: Firestore, id: string, action: string, body: unk
   if (action === 'confirm-sent' && channel !== 'whatsapp' && channel !== 'email') return invalid();
   return db.transact(async (read, readBatch) => {
     const order = await readOrder(read, id, version(input.version));
-    if (order.easyOrders && action !== 'confirm-sent') conflict();
+    if (order.easyOrders && action !== 'confirm-sent' && action !== 'release') conflict();
     const wallet = await read('wallets', walletId);
     if (!wallet || wallet.publicId !== walletId) throw new ApiError('NOT_FOUND');
     if ((wallet.pinVersion ?? 0) !== pinVersion) conflict();
@@ -117,7 +117,7 @@ async function changeWallet(db: Firestore, id: string, action: string, body: unk
       if (wallet.lifecycleStatus !== 'unactivated' || wallet.ownerUid !== null) conflict();
       const release = action === 'release';
       if (release) {
-        if (!closedDelivery(order.delivery) || wallet.orderId !== id || !walletIds.includes(walletId)) conflict();
+        if (!(order.easyOrders ? ['canceled', 'refunded'].includes(order.easyOrders.status) : closedDelivery(order.delivery)) || wallet.orderId !== id || !walletIds.includes(walletId)) conflict();
         walletIds = walletIds.filter(value => value !== walletId);
         writes.push({ kind: 'create', collection: 'orderReleases', id: crypto.randomUUID(),
           data: { orderId: id, walletId, administratorUid: uid, pinVersion }, serverTimes: ['createdAt'] });

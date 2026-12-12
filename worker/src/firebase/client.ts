@@ -1,3 +1,4 @@
+import type { IntegrationSettings } from '../../../shared/integration';
 import type {
   ActivationSecretDocument, AdminDocument, RateLimitDocument, UserDocument, WalletDocument, WalletGenerationDocument,
 } from './models';
@@ -10,6 +11,8 @@ import type { OrderDocument } from './models';
 import type { OrderCounts } from '../../../shared/orders';
 
 interface Collections {
+  integrationSettings: IntegrationSettings & { updatedBy?: string; updatedAt?: string };
+  integrationEvents: { lastAccepted?: string; lastFailed?: string; recent: { at: string; outcome: 'accepted' | 'failed' }[] };
   duplicateBuckets: { orderIds: string[]; saturated: boolean };
   orderAssignments: { orderId: string; walletId: string; administratorUid: string; credentialAction?: string; createdAt: string };
   activationDeliveries: { keyId?: string; ciphertext: string; nonce: string; pinVersion: number; updatedAt: string };
@@ -39,6 +42,8 @@ type Document = { name: string; fields?: Fields };
 type RestError = { error?: { status?: string } };
 
 const fields = {
+  integrationSettings: ['walletProducts', 'version', 'duplicateMinutes', 'addressHours', 'messageEn', 'messageAr', 'updatedBy', 'updatedAt'],
+  integrationEvents: ['recent', 'lastAccepted', 'lastFailed'],
   duplicateBuckets: ['orderIds', 'saturated'],
   orderAssignments: ['orderId', 'walletId', 'administratorUid', 'credentialAction', 'createdAt'],
   activationDeliveries: ['keyId', 'ciphertext', 'nonce', 'pinVersion', 'updatedAt'],

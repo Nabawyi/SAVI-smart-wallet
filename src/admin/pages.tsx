@@ -1,3 +1,4 @@
+import { IntegrationSettingsPanel } from './IntegrationSettings';
 import { useEffect, useRef, useState } from 'react';
 import { ArrowUpRight, Grid2X2, KeyRound, Link2, Package, Plus, QrCode, ShieldCheck } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
@@ -168,6 +169,7 @@ export function AdminSettingsPage() {
   const environment = qrEnvironment();
   return <>
     <h1>{t('admin.settings')}</h1>
+    <IntegrationSettingsPanel />
     <div className="admin-panel">
       <dl className="admin-details">
         <div><dt>{t('admin.environmentLabel')}</dt><dd>{t(`admin.environment.${environment.key}`)}</dd></div>
