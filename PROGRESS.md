@@ -1,5 +1,9 @@
 # SAVI progress
 
+## Live Easy Orders release - December 12, 2026
+
+Cloudflare deployed application commit `bbefc9c` to `savi-dev` as version `a2b49b49-6540-43f3-98c9-55ec8be2fea5`. The rollback point is `79b98970-c38d-45bc-a5c5-dd0a1e4eec5b`. The release passed TypeScript, both builds, 33 public/Worker cases, 30 Firebase emulator cases and the deployment dry run. The hosted browser signed in to Settings at 320 and 1440 px, matched the served entry asset to the tested build, confirmed health 200, signed-out settings 401 and webhook POST 503 with credentials absent. Provider connection, real WhatsApp sending and physical NFC remain pending. The supplemental compiled-browser checks passed Brave, Edge and Chrome. Firefox crashed during browser startup and WebKit was not reached in that run.
+
 ## Authorized live release preparation - December 12, 2026
 
 The founder explicitly identified `savi-dev` as the existing live application and authorized this release there. Earlier notes calling production blocked on target discovery are superseded. The verified rollback version is `79b98970-c38d-45bc-a5c5-dd0a1e4eec5b` (`4eaee84`); the feature branch contains that history. Read-only live administrator health checks confirmed Firebase is reachable. The four existing encrypted secrets and public-card rate-limit binding were verified. No remote secrets, keys, data, account or infrastructure have been changed.
