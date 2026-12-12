@@ -16,7 +16,7 @@ try {
   await page.getByLabel('Password', { exact: true }).fill(credentials.ADMIN_TEST_PASSWORD);
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
   await page.getByRole('heading', { name: 'Easy Orders integration', exact: true }).waitFor();
-  assert(await page.getByText('Not yet verified', { exact: true }).isVisible());
+  assert(await page.getByText('Configured', { exact: true }).first().isVisible());
   assert(await page.getByText(origin + '/api/webhooks/easyorders', { exact: true }).isVisible());
   for (const width of [320, 1440]) {
     await page.setViewportSize({ width, height: 900 });
@@ -25,11 +25,13 @@ try {
   assert((await page.request.get(origin + '/api/health')).ok());
   assert.equal((await page.request.get(origin + '/api/admin/integrations/easyorders')).status(), 401);
   const webhook = await page.request.post(origin + '/api/webhooks/easyorders', { data: {} });
-  assert.equal(webhook.status(), 503);
+  assert.equal(webhook.status(), 403);
+  const card = await page.request.get(origin + '/c/invalid', { headers: { Accept: 'text/html', 'Sec-Fetch-Mode': 'navigate' } });
+  assert.equal(card.status(), 200);
   const html = await (await page.request.get(origin + '/')).text();
   const local = readFileSync('dist-savi-dev/index.html', 'utf8');
   const entry = local.match(/src="(\/assets\/index-[^"]+\.js)"/)[1];
   assert(html.includes(entry));
   console.log(JSON.stringify({ origin, dashboard: 'authenticated', layout: [320, 1440], health: 200,
-    signedOutSettings: 401, webhook: 503, integration: 'disabled, credentials missing', deployedAssetsMatch: true }));
+    signedOutSettings: 401, webhook: 403, integration: 'configured', deployedAssetsMatch: true }));
 } finally { await browser.close(); }

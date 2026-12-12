@@ -295,7 +295,7 @@ export function createFirestore(project: string, accessToken: (invalidToken?: st
   }
 
   async function searchOrders(key: string, cursor?: string) {
-    const projection = ['id', 'reference', 'customer', 'phone', 'delivery', 'walletIds', 'updatedAt', 'filterKeys'] as const satisfies readonly (keyof OrderDocument)[];
+    const projection = ['id', 'reference', 'customer', 'phone', 'delivery', 'walletIds', 'updatedAt', 'filterKeys', 'counts', 'easyOrders', 'review'] as const satisfies readonly (keyof OrderDocument)[];
     const rows = await call<{ document?: Document }[]>(':runQuery', { structuredQuery: {
       from: [{ collectionId: 'orders' }],
       select: { fields: projection.map(fieldPath => ({ fieldPath })) },

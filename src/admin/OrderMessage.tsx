@@ -13,6 +13,10 @@ export function draftUrl(channel: Channel, contact: Pick<OrderContact,'phone'|'e
   return number ? 'https://wa.me/' + number.slice(1) + '?text=' + encodeURIComponent(message) : null;
 }
 export type Disclosure = { walletId: string; pin: string; pinVersion: number };
+export function activationMessage(template: string, fallback: string, customer: string, pins: Disclosure[]) {
+  const codes = pins.length === 1 ? pins[0]!.pin : pins.map(item => 'QR / NFC: ' + item.walletId + '\n' + item.pin).join('\n\n');
+  return (template || fallback).replace(/{{(customer|wallets|activation_code)}}/g, (_, field: string) => field === 'customer' ? customer : codes);
+}
 export function OrderMessage({ contact, issued, close, pending, confirm, error }: { contact: OrderContact; issued: Disclosure; close: () => void;
   pending: boolean; confirm: (channel: Channel) => void; error?: string }) {
   const { t, i18n } = useTranslation();

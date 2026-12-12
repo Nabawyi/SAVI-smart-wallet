@@ -33,14 +33,15 @@ export async function assignImportedWallet(db: Firestore, id: string, body: unkn
     const credentialWrites: Write[] = [];
     let nextVersion = pinVersion;
     let pin: string;
-    if (input.reissue || input.originalPin) {
+    const firstIssue = !activation && (!encrypted || encrypted.pinVersion < pinVersion) && (wallet.pinStatus ?? 'notIssued') === 'notIssued' && !input.originalPin;
+    if (firstIssue || input.reissue || input.originalPin) {
       const rateId = 'admin-pin:' + walletId;
       const rate = await read('rateLimits', rateId);
       const sameWindow = !!rate && Date.now() - Date.parse(rate.windowStartedAt) < 900000;
       if (sameWindow && rate.count >= 5) throw new ApiError('RATE_LIMITED');
       credentialWrites.push({ kind: rate ? 'patch' : 'create', collection: 'rateLimits', id: rateId,
         data: { count: sameWindow ? rate!.count + 1 : 1 }, ...(!sameWindow && { serverTimes: ['windowStartedAt'] }) });
-      if (input.reissue) {
+      if (firstIssue || input.reissue) {
         pin = generatePin();
         while (activation && await verifier.matches(walletId, pin, activation.pinVerifier)) pin = generatePin();
         nextVersion++;
@@ -56,6 +57,7 @@ export async function assignImportedWallet(db: Firestore, id: string, body: unkn
       credentialWrites.push({ kind: encrypted ? 'patch' : 'create', collection: 'activationDeliveries', id: walletId,
         data: await delivery.encrypt(walletId, nextVersion, pin), serverTimes: ['updatedAt'] });
     } else {
+      if (activation && wallet.pinStatus === 'issued' && (!encrypted || encrypted.pinVersion !== pinVersion)) throw new ApiError('LEGACY_PIN_REQUIRED');
       if (!activation || wallet.pinStatus !== 'issued' || !encrypted) conflict();
       pin = await delivery.decrypt(walletId, pinVersion, encrypted);
       if (!await verifier.matches(walletId, pin, activation.pinVerifier)) conflict();
@@ -66,7 +68,7 @@ export async function assignImportedWallet(db: Firestore, id: string, body: unkn
     const writes: Write[] = [...credentialWrites,
       { kind: 'patch', collection: 'wallets', id: walletId, data: update, serverTimes: ['updatedAt'] },
       { kind: 'create', collection: 'orderAssignments', id: crypto.randomUUID(),
-        data: { orderId: id, walletId, administratorUid: uid, credentialAction: input.reissue ? 'reissued' : input.originalPin ? 'verified' : 'retrieved' }, serverTimes: ['createdAt'] },
+        data: { orderId: id, walletId, administratorUid: uid, credentialAction: firstIssue ? 'issued' : input.reissue ? 'reissued' : input.originalPin ? 'verified' : 'retrieved' }, serverTimes: ['createdAt'] },
       ...await projectOrder({ read, readBatch }, order, { walletIds }, { wallet: { ...wallet, ...update }, uid }),
     ];
     return { writes, result: { pin, pinVersion: nextVersion, walletId } };

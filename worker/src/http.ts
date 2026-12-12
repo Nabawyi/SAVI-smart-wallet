@@ -8,6 +8,7 @@ const failures = {
   CONFLICT: [409, 'State conflict'],
   PAYLOAD_TOO_LARGE: [413, 'Request body is too large'],
   UNSUPPORTED_MEDIA_TYPE: [415, 'Expected application/json'],
+  LEGACY_PIN_REQUIRED: [409, 'Original PIN or confirmed replacement required'],
   INVALID_PIN: [422, 'Activation PIN did not match'],
   RATE_LIMITED: [429, 'Too many requests'],
   INTERNAL: [500, 'Internal server error'],

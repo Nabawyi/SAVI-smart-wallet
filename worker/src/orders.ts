@@ -55,10 +55,14 @@ async function list(db: Firestore, body: unknown) {
   if (state !== '' && !orderStates.some(s => s === state)) return invalid();
   const key = [await searchToken(search), delivery, state].join('|');
   const rows = await db.searchOrders(key, input.cursor === undefined ? undefined : orderId(input.cursor));
-  const orders: OrderRow[] = rows.slice(0, 20).map(({ id, reference, customer, phone, delivery, walletIds, updatedAt, filterKeys }) => ({
+  const orders: OrderRow[] = rows.slice(0, 20).map(({ id, reference, customer, phone, delivery, walletIds, updatedAt, filterKeys, counts, easyOrders, review }) => {
+    const required = easyOrders?.items.reduce((n, item) => n + (item.walletRequired === false ? 0 : item.quantity), 0) ?? Math.max(1, walletIds.length);
+    const category = review?.pending || !required || required > 20 || !phone ? 'needsReview'
+      : walletIds.length < required ? 'newOrder' : counts.activated >= required ? 'complete' : counts.sent >= required ? 'awaiting' : 'ready';
+    return { category, required, activatedCount: counts.activated, ...(easyOrders && {providerStatus: easyOrders.status}),
     id, reference, customer, phone, delivery, updatedAt, walletCount: walletIds.length,
     states: orderStates.filter(state => filterKeys.includes(`||${state}`)),
-  }));
+  }; });
   return { orders, nextCursor: rows.length > 20 ? orders[19]!.id : null };
 }
 

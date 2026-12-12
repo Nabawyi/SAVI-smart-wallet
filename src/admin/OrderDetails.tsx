@@ -9,7 +9,7 @@ import { AdminStatus, CopyButton, Modal, QrPreview, Status, statusTone } from '.
 import { CombinedOrderMessage } from './CombinedOrderMessage';
 import { LinkWallet } from './LinkWallet';
 import { OrderForm } from './OrderForm';
-import { draftUrl, OrderMessage, type Disclosure } from './OrderMessage';
+import { activationMessage, draftUrl, OrderMessage, type Disclosure } from './OrderMessage';
 
 export function OrderDetailsRoute() {
   const { id = '' } = useParams();
@@ -25,7 +25,7 @@ function Detail({ id }: { id: string }) {
   const path = '/api/admin/orders/' + id;
   const [order,setOrder] = useState<OrderDetails>();
   const [readError,setReadError] = useState<string>();
-  const [error,setError] = useState<'conflict'|'failed'|'limited'>();
+  const [error,setError] = useState<'conflict'|'failed'|'limited'|'legacyRequired'>();
   const [pending,setPending] = useState(false);
   const [edit,setEdit] = useState<OrderDetails>();
   const [confirmation,setConfirmation] = useState<Confirmation>();
@@ -85,10 +85,9 @@ function Detail({ id }: { id: string }) {
             const delivery = await adminRequest<{ pins: Disclosure[]; templates: { en: string; ar: string } }>(path + '/prepare-delivery', {
               method: 'POST', body: { version: fresh.version }, signal: controller.signal,
             });
-            const wallets = delivery.pins.map(item => item.walletId + '\n' + item.pin).join('\n\n');
+
             const template = delivery.templates[i18n.resolvedLanguage === 'ar' ? 'ar' : 'en'];
-            const message = template ? template.replaceAll('{{customer}}', fresh.customer).replaceAll('{{wallets}}', wallets)
-              : t('orders.combinedMessage', { customer: fresh.customer, wallets });
+            const message = activationMessage(template, t('orders.officialActivation'), fresh.customer, delivery.pins);
             setActivationDraft({ message, version: fresh.version });
             const url = draftUrl('whatsapp', fresh, '', message);
             if (url) window.open(url, '_blank', 'noopener,noreferrer');
@@ -97,7 +96,7 @@ function Detail({ id }: { id: string }) {
       }
     } catch (e) {
       if (!controller.signal.aborted) {
-        setError(e instanceof ApiClientError && e.status === 409 ? 'conflict' : e instanceof ApiClientError && e.status === 429 ? 'limited' : 'failed');
+        setError(e instanceof ApiClientError && e.code === 'LEGACY_PIN_REQUIRED' ? 'legacyRequired' : e instanceof ApiClientError && e.status === 409 ? 'conflict' : e instanceof ApiClientError && e.status === 429 ? 'limited' : 'failed');
         setConfirmation(undefined); setIssued(undefined);
       }
     } finally {
@@ -136,7 +135,7 @@ function Detail({ id }: { id: string }) {
       <h1><bdi>{order.reference}</bdi></h1></div><button className="button button-outline" disabled={pending} onClick={() => void load()}>{t('orders.refresh')}</button></div>
     {error && !edit && <p className="notice" role="alert">{t(`orders.${error}`)}</p>}
     {edit && <Modal title={t('orders.edit')} drawer busy={pending} close={() => { setEdit(undefined); setError(undefined); }}>
-      <OrderForm initial={edit} locked={edit.wallets.some(w => w.pinStatus !== 'notIssued')} pending={pending} error={error}
+      <OrderForm initial={edit} locked={edit.wallets.some(w => w.pinStatus !== 'notIssued')} pending={pending} error={error === 'legacyRequired' ? undefined : error}
         save={({ customer, phone, email, notes }) => void run('',{ customer, phone, email, notes, version: edit.version })} />
     </Modal>}
     {order.review?.pending && <section className="admin-panel"><h2>{t('orders.reviewTitle')}</h2>
@@ -147,7 +146,8 @@ function Detail({ id }: { id: string }) {
       {order.review.related.map(id => <p key={id}><Link to={'/admin/orders/' + id}>{t('orders.relatedOrder')} <bdi>{id}</bdi></Link></p>)}
     </section>}
     {order.imported && <section className="admin-panel"><h2>{t('orders.easyOrders')}</h2>
-      <p>{order.wallets.length} / {order.imported.items.reduce((sum, item) => sum + (item.walletRequired === false ? 0 : item.quantity), 0)}</p>
+      <p>{t('orders.linked')}: {order.wallets.length} / {order.imported.items.reduce((sum, item) => sum + (item.walletRequired === false ? 0 : item.quantity), 0)}</p>
+      <p>{t('orders.states.activated')}: {order.wallets.filter(wallet => wallet.activated).length} / {order.imported.items.reduce((sum, item) => sum + (item.walletRequired === false ? 0 : item.quantity), 0)}</p>
       <p>{t('orders.providerStatus')} <bdi>{order.imported.status}</bdi></p>
       <ul>{order.imported.items.map((item, index) => <li key={index}><bdi>{item.name}</bdi> <bdi>{item.variant}</bdi> &times; {item.quantity}</li>)}</ul>
     </section>}
@@ -177,12 +177,15 @@ function Detail({ id }: { id: string }) {
       </>}
     </section>
     </div>
+    {canLink && <div id="link-wallet" ref={linkSection} tabIndex={-1}><LinkWallet key={order.version} pending={pending} imported={!!order.imported} link={(wallet, credential, openWhatsApp) =>
+      walletAction(order.imported ? 'assign-imported' : 'link',{ id:wallet.publicId,pinVersion:wallet.pinVersion },order.version, credential, openWhatsApp)} /></div>}
     <section className="admin-panel"><div className="admin-page-heading"><h2>{t('orders.linked')}</h2>
-      {canLink && <Link className={order.wallets.length ? 'button button-outline' : 'button button-primary'} to="#link-wallet"
+      {canLink && !order.imported && <Link className={order.wallets.length ? 'button button-outline' : 'button button-primary'} to="#link-wallet"
         onClick={() => { linkSection.current?.scrollIntoView({ block: 'start' }); linkSection.current?.focus({ preventScroll: true }); }}>{t('orders.link')}</Link>}
     </div>
       {!order.wallets.length && <p>{t('orders.noWallets')}</p>}
-      {order.wallets.length > 0 && <CombinedOrderMessage key={order.version} order={order} />}
+      {order.imported && <a className="text-link" target="_blank" rel="noopener noreferrer" href={draftUrl('whatsapp', order, '', '') ?? undefined}>{t('orders.contact')}</a>}
+      {order.wallets.length > 0 && <details key={order.version}><summary>{t('admin.actions')}</summary><CombinedOrderMessage order={order} /></details>}
       {order.wallets.map(wallet => <article className="order-wallet" key={wallet.id}>
         <div className="admin-actions">
           <button className="admin-icon" type="button" aria-label={t('admin.previewQr')} title={t('admin.previewQr')} onClick={() => setPreview(wallet)}>
@@ -206,8 +209,7 @@ function Detail({ id }: { id: string }) {
             onClick={() => setConfirmation({ action:'release',wallet,version:order.version })}>{t('orders.release')}</button>}
         </div></article>)}
     </section>
-    {canLink && <div id="link-wallet" ref={linkSection} tabIndex={-1}><LinkWallet key={order.version} pending={pending} imported={!!order.imported} link={(wallet, credential, openWhatsApp) =>
-      walletAction(order.imported ? 'assign-imported' : 'link',{ id:wallet.publicId,pinVersion:wallet.pinVersion },order.version, credential, openWhatsApp)} /></div>}
+
     {preview && <Modal title={t('admin.previewQr')} close={() => setPreview(undefined)}>
       <QrPreview id={preview.id} lifecycle={preview.activated ? 'activated' : 'unactivated'} />
     </Modal>}

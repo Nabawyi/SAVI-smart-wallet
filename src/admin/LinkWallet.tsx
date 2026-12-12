@@ -118,7 +118,7 @@ export function LinkWallet({ pending, imported = false, link }: { pending: boole
     </label>
     <div className="admin-actions">
       <button className="button button-outline" disabled={loading || pending || !available.length}
-        onClick={() => void lookup(available[0]!.publicId)}>{t('orders.suggestWallet')}</button>
+        onClick={() => void lookup(available[0]!.publicId)}>{t('orders.suggestWallet')}{available[0] && <> · <bdi>{available[0].publicId}</bdi></>}</button>
       {cursor && <button className="button button-outline" disabled={loading} onClick={() => void browse(cursor)}>{t('admin.next')}</button>}
       {listError && <button className="button button-outline" onClick={() => void browse()}>{t('orders.refresh')}</button>}
     </div>
@@ -132,12 +132,12 @@ export function LinkWallet({ pending, imported = false, link }: { pending: boole
     {error && <p role="alert">{t('orders.ineligible')}</p>}
     {preview && <div className="order-preview"><img src={preview.image} width={180} height={180} alt={t('admin.qrAlt')} onLoad={() => setLoaded(true)} />
       <bdi dir="ltr">{preview.wallet.publicId}</bdi>{!imported && preview.wallet.pinStatus === 'issued' && <p>{t('orders.withdraw')}</p>}
-      {imported && <div className="form-fields">
+      {imported && preview.wallet.pinStatus === 'issued' && <details className="form-fields"><summary>{t('orders.legacyOptions')}</summary>
         <label className="field">{t('orders.originalPin')}<input type="password" inputMode="numeric" autoComplete="off"
           maxLength={8} value={originalPin} disabled={reissue} onChange={event => setOriginalPin(event.target.value)} /></label>
         <label><input type="checkbox" checked={reissue} onChange={event => { setReissue(event.target.checked); setOriginalPin(''); }} />
           {t('orders.confirmReissue')}</label>
-      </div>}
+      </details>}
       <button className="button button-primary" disabled={pending || !loaded} onClick={() => link(preview.wallet,
         imported ? { ...(originalPin && { originalPin }), ...(reissue && { reissue: true }) } : undefined, true)}>{t(imported ? 'orders.linkWhatsApp' : 'orders.confirmLink')}</button>
       {imported && <button className="button button-outline" disabled={pending || !loaded}

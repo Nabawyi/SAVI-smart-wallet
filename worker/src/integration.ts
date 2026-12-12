@@ -29,7 +29,7 @@ export async function saveIntegration(db: Firestore, request: Request, uid: stri
   const duplicateMinutes = boundedInteger(body.duplicateMinutes, 1, 1440);
   const addressHours = boundedInteger(body.addressHours, 1, 24);
   for (const text of [body.messageEn, body.messageAr]) {
-    if (typeof text !== 'string' || text.length > 2000 || (text && (!text.includes('{{wallets}}') || !text.includes('{{customer}}')))
+    if (typeof text !== 'string' || text.length > 2000 || (text && (!text.includes('{{wallets}}') && !text.includes('{{activation_code}}')))
       || /[\u0000-\u0008\u000b\u000c\u000e-\u001f]/.test(text)) return invalid();
   }
   const settings: IntegrationSettings = { walletProducts: (body.walletProducts as string).trim(), version: version + 1, duplicateMinutes, addressHours,

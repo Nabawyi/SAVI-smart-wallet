@@ -1,5 +1,9 @@
 # SAVI progress
 
+## Simplified activation fulfillment - December 12, 2026
+
+Imported orders reuse the issued credential or atomically issue a first PIN when no current verifier exists. Legacy replacements require an explicit choice. The primary action opens one official Arabic WhatsApp draft after final assignment, with manual sending confirmation and a retry. Single-wallet drafts omit the wallet ID. Combined drafts pair codes with identifiers from the cards' QR/NFC destinations. Orders expose five operational categories independently of provider status. The live rollback point is 67660d29-8f59-4eb2-8760-3978789046f3. TypeScript, both builds, 33 browser/Worker tests, 30 emulator cases and Worker packaging passed.
+
 ## Live Easy Orders release - December 12, 2026
 
 Cloudflare deployed application commit `bbefc9c` to `savi-dev` as version `a2b49b49-6540-43f3-98c9-55ec8be2fea5`. The rollback point is `79b98970-c38d-45bc-a5c5-dd0a1e4eec5b`. The release passed TypeScript, both builds, 33 public/Worker cases, 30 Firebase emulator cases and the deployment dry run. The hosted browser signed in to Settings at 320 and 1440 px, matched the served entry asset to the tested build, confirmed health 200, signed-out settings 401 and webhook POST 503 with credentials absent. Provider connection, real WhatsApp sending and physical NFC remain pending. The supplemental compiled-browser checks passed Brave, Edge and Chrome. Firefox crashed during browser startup and WebKit was not reached in that run.
